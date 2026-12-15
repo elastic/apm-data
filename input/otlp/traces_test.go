@@ -1745,3 +1745,65 @@ func newUint32(v uint32) *uint32 {
 func newBool(v bool) *bool {
 	return &v
 }
+
+func BenchmarkConsumeTraces(b *testing.B) {
+	newTraces := func(withSpanEvent bool) ptrace.Traces {
+		traces, spans := newTracesSpans()
+		resAttrs := traces.ResourceSpans().At(0).Resource().Attributes()
+		resAttrs.PutStr(string(semconv.ServiceNameKey), "checkout-service")
+		resAttrs.PutStr(string(semconv.ServiceVersionKey), "1.2.3")
+		resAttrs.PutStr(string(semconv.HostNameKey), "node-1")
+		resAttrs.PutStr(string(semconv.TelemetrySDKNameKey), "opentelemetry")
+		resAttrs.PutStr(string(semconv.TelemetrySDKLanguageKey), "go")
+
+		tx := spans.Spans().AppendEmpty()
+		tx.SetName("GET /checkout")
+		tx.SetKind(ptrace.SpanKindServer)
+		tx.SetTraceID(pcommon.TraceID{1, 2, 3, 4})
+		tx.SetSpanID(pcommon.SpanID{1})
+		tx.Attributes().PutStr(string(semconv.HTTPRequestMethodKey), "GET")
+		tx.Attributes().PutStr(string(semconv.URLPathKey), "/checkout")
+		tx.Attributes().PutInt(string(semconv.HTTPResponseStatusCodeKey), 200)
+
+		sp := spans.Spans().AppendEmpty()
+		sp.SetName("SELECT orders")
+		sp.SetKind(ptrace.SpanKindClient)
+		sp.SetTraceID(pcommon.TraceID{1, 2, 3, 4})
+		sp.SetSpanID(pcommon.SpanID{2})
+		sp.SetParentSpanID(pcommon.SpanID{1})
+		sp.Attributes().PutStr(string(semconv.DBSystemKey), "postgresql")
+		sp.Attributes().PutStr(string(semconv.DBQueryTextKey), "SELECT * FROM orders")
+
+		if withSpanEvent {
+			ev := tx.Events().AppendEmpty()
+			ev.SetName("cache.miss")
+			ev.Attributes().PutStr("cache.key", "order-42")
+		}
+		return traces
+	}
+
+	c := otlp.NewConsumer(otlp.ConsumerConfig{
+		Processor: modelpb.ProcessBatchFunc(func(context.Context, *modelpb.Batch) error {
+			return nil
+		}),
+		Semaphore: semaphore.NewWeighted(100),
+	})
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		name          string
+		withSpanEvent bool
+	}{
+		{name: "no_span_events", withSpanEvent: false},
+		{name: "with_span_event", withSpanEvent: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			traces := newTraces(tc.withSpanEvent)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				require.NoError(b, c.ConsumeTraces(ctx, traces))
+			}
+		})
+	}
+}
