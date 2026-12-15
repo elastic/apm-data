@@ -1807,3 +1807,122 @@ func BenchmarkConsumeTraces(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkTranslateTransaction(b *testing.B) {
+	status := ptrace.NewStatus()
+	status.SetCode(ptrace.StatusCodeOk)
+	lib := pcommon.NewInstrumentationScope()
+
+	nonHTTPAttrs := pcommon.NewMap()
+	nonHTTPAttrs.PutStr(string(semconv.RPCSystemKey), "grpc")
+	nonHTTPAttrs.PutStr(string(semconv.RPCServiceKey), "orders.OrderService")
+	nonHTTPAttrs.PutInt(string(semconv.RPCGRPCStatusCodeKey), int64(codes.OK))
+
+	httpAttrs := pcommon.NewMap()
+	httpAttrs.PutStr(string(semconv.HTTPRequestMethodKey), "GET")
+	httpAttrs.PutStr(string(semconv.URLPathKey), "/checkout")
+	httpAttrs.PutInt(string(semconv.HTTPResponseStatusCodeKey), 200)
+
+	for _, tc := range []struct {
+		name  string
+		attrs pcommon.Map
+	}{
+		{name: "non_http", attrs: nonHTTPAttrs},
+		{name: "http", attrs: httpAttrs},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			agent := &modelpb.Agent{Name: "otlp"}
+			service := &modelpb.Service{Name: "checkout"}
+			ev := &modelpb.Event{}
+			tx := &modelpb.Transaction{}
+			event := &modelpb.APMEvent{
+				Agent:       agent,
+				Service:     service,
+				Event:       ev,
+				Transaction: tx,
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ev.Outcome = ""
+				tx.Id = "1"
+				tx.Name = "op"
+				tx.Type = ""
+				tx.Result = ""
+				tx.Message = nil
+				event.Http = nil
+				event.Url = nil
+				event.Source = nil
+				event.Client = nil
+				event.UserAgent = nil
+				event.Network = nil
+				event.Session = nil
+				event.DataStream = nil
+				event.Labels = nil
+				event.NumericLabels = nil
+				otlp.TranslateTransaction(tc.attrs, status, lib, event)
+			}
+		})
+	}
+}
+
+func BenchmarkTranslateSpan(b *testing.B) {
+	internalAttrs := pcommon.NewMap()
+
+	dbAttrs := pcommon.NewMap()
+	dbAttrs.PutStr(string(semconv.DBSystemKey), "postgresql")
+	dbAttrs.PutStr(string(semconv.DBQueryTextKey), "SELECT * FROM orders")
+	dbAttrs.PutStr(string(semconv.DBNamespaceKey), "orders")
+
+	httpAttrs := pcommon.NewMap()
+	httpAttrs.PutStr(string(semconv.HTTPRequestMethodKey), "POST")
+	httpAttrs.PutStr(string(semconv.URLFullKey), "https://api.example.com/charge")
+	httpAttrs.PutInt(string(semconv.HTTPResponseStatusCodeKey), 200)
+
+	for _, tc := range []struct {
+		name  string
+		kind  ptrace.SpanKind
+		attrs pcommon.Map
+	}{
+		{name: "internal", kind: ptrace.SpanKindInternal, attrs: internalAttrs},
+		{name: "db", kind: ptrace.SpanKindClient, attrs: dbAttrs},
+		{name: "http", kind: ptrace.SpanKindClient, attrs: httpAttrs},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			agent := &modelpb.Agent{Name: "otlp"}
+			service := &modelpb.Service{Name: "checkout"}
+			ev := &modelpb.Event{}
+			sp := &modelpb.Span{}
+			event := &modelpb.APMEvent{
+				Agent:   agent,
+				Service: service,
+				Event:   ev,
+				Span:    sp,
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				ev.Outcome = ""
+				service.Target = nil
+				sp.Id = "2"
+				sp.Name = "op"
+				sp.Type = ""
+				sp.Subtype = ""
+				sp.Action = ""
+				sp.Db = nil
+				sp.Message = nil
+				sp.DestinationService = nil
+				event.Http = nil
+				event.Url = nil
+				event.Destination = nil
+				event.Network = nil
+				event.Session = nil
+				event.Code = nil
+				event.DataStream = nil
+				event.Labels = nil
+				event.NumericLabels = nil
+				otlp.TranslateSpan(tc.kind, tc.attrs, event)
+			}
+		})
+	}
+}
