@@ -52,12 +52,11 @@ func StacktraceFrameModelJSON(s *modelpb.StacktraceFrame, out *modeljson.Stacktr
 		}
 	}
 
-	sourcemap := modeljson.StacktraceFrameSourcemap{
-		Updated: s.SourcemapUpdated,
-		Error:   s.SourcemapError,
-	}
-	if sourcemap != (modeljson.StacktraceFrameSourcemap{}) {
-		out.Sourcemap = &sourcemap
+	if s.SourcemapUpdated || s.SourcemapError != "" {
+		out.Sourcemap = &modeljson.StacktraceFrameSourcemap{
+			Updated: s.SourcemapUpdated,
+			Error:   s.SourcemapError,
+		}
 	}
 
 	if s.Original != nil {
@@ -69,10 +68,10 @@ func StacktraceFrameModelJSON(s *modelpb.StacktraceFrame, out *modeljson.Stacktr
 			orig.Function = s.Original.Function
 			orig.Colno = s.Original.Colno
 			orig.Lineno = s.Original.Lineno
-
 		}
 		if orig != (modeljson.StacktraceFrameOriginal{}) {
-			out.Original = &orig
+			origCopy := orig
+			out.Original = &origCopy
 		}
 	}
 }

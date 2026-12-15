@@ -142,6 +142,32 @@ func TestStacktraceToModelJSON(t *testing.T) {
 				ExcludeFromGrouping: true,
 			},
 		},
+		"original_without_sourcemap_updated_empty": {
+			proto: &modelpb.StacktraceFrame{
+				Filename: "app.min.js",
+				Original: &modelpb.Original{
+					Filename: "app.js",
+				},
+			},
+			expected: &modeljson.StacktraceFrame{
+				Filename: "app.min.js",
+			},
+		},
+		"original_without_sourcemap_updated_library_frame": {
+			proto: &modelpb.StacktraceFrame{
+				Filename: "vendor.min.js",
+				Original: &modelpb.Original{
+					Filename:     "vendor.js",
+					LibraryFrame: true,
+				},
+			},
+			expected: &modeljson.StacktraceFrame{
+				Filename: "vendor.min.js",
+				Original: &modeljson.StacktraceFrameOriginal{
+					LibraryFrame: true,
+				},
+			},
+		},
 	}
 
 	for name, tc := range testCases {
@@ -152,5 +178,60 @@ func TestStacktraceToModelJSON(t *testing.T) {
 			require.Empty(t, diff)
 		})
 	}
+}
 
+func BenchmarkStacktraceFrameModelJSON(b *testing.B) {
+	lineno := uint32(42)
+	origLineno := uint32(100)
+
+	cases := []struct {
+		name  string
+		frame *modelpb.StacktraceFrame
+	}{
+		{
+			name: "no_sourcemap",
+			frame: &modelpb.StacktraceFrame{
+				Filename:  "handler.go",
+				Classname: "server",
+				Module:    "api",
+				Function:  "ServeHTTP",
+				AbsPath:   "/app/api/handler.go",
+				Lineno:    &lineno,
+			},
+		},
+		{
+			name: "empty_original",
+			frame: &modelpb.StacktraceFrame{
+				Filename: "app.min.js",
+				Function: "handle",
+				Original: &modelpb.Original{
+					Filename: "app.js",
+				},
+			},
+		},
+		{
+			name: "with_sourcemap",
+			frame: &modelpb.StacktraceFrame{
+				Filename:         "app.min.js",
+				Function:         "handle",
+				SourcemapUpdated: true,
+				Original: &modelpb.Original{
+					Filename: "app.js",
+					Function: "handleRequest",
+					Lineno:   &origLineno,
+				},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			var out modeljson.StacktraceFrame
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				StacktraceFrameModelJSON(tc.frame, &out)
+			}
+		})
+	}
 }

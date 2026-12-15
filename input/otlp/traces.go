@@ -240,15 +240,17 @@ func TranslateTransaction(
 	)
 
 	var (
-		httpScheme     string
-		httpURL        string
-		httpServerName string
-		httpHost       string
-		http           modelpb.HTTP
-		httpRequest    modelpb.HTTPRequest
-		httpResponse   modelpb.HTTPResponse
-		urlPath        string
-		urlQuery       string
+		httpScheme      string
+		httpURL         string
+		httpServerName  string
+		httpHost        string
+		httpVersion     string
+		httpMethod      string
+		httpStatusCode  uint32
+		hasHTTPRequest  bool
+		hasHTTPResponse bool
+		urlPath         string
+		urlQuery        string
 	)
 
 	var isHTTP, isRPC, isMessaging bool
@@ -287,8 +289,8 @@ func TranslateTransaction(
 			switch kDots {
 			case string(semconv25.HTTPStatusCodeKey), string(semconv.HTTPResponseStatusCodeKey):
 				isHTTP = true
-				httpResponse.StatusCode = uint32(v.Int())
-				http.Response = &httpResponse
+				httpStatusCode = uint32(v.Int())
+				hasHTTPResponse = true
 			case string(semconv25.NetPeerPortKey), string(semconv.ClientPortKey):
 				if event.Source == nil {
 					event.Source = &modelpb.Source{}
@@ -309,8 +311,8 @@ func TranslateTransaction(
 			// http.*
 			case string(semconv25.HTTPMethodKey), string(semconv.HTTPRequestMethodKey):
 				isHTTP = true
-				httpRequest.Method = stringval
-				http.Request = &httpRequest
+				httpMethod = stringval
+				hasHTTPRequest = true
 			case string(semconv25.HTTPURLKey), string(semconv.URLFullKey), string(semconv25.HTTPTargetKey), attributeHTTPPath:
 				isHTTP = true
 				httpURL = stringval
@@ -329,8 +331,8 @@ func TranslateTransaction(
 			case string(semconv25.HTTPStatusCodeKey), string(semconv.HTTPResponseStatusCodeKey):
 				if intv, err := strconv.Atoi(stringval); err == nil {
 					isHTTP = true
-					httpResponse.StatusCode = uint32(intv)
-					http.Response = &httpResponse
+					httpStatusCode = uint32(intv)
+					hasHTTPResponse = true
 				}
 			case "http.protocol":
 				if !strings.HasPrefix(stringval, "HTTP/") {
@@ -342,7 +344,7 @@ func TranslateTransaction(
 				fallthrough
 			case string(semconv25.HTTPFlavorKey): //removed after 1.25 (experimental)
 				isHTTP = true
-				http.Version = stringval
+				httpVersion = stringval
 			case string(semconv12.HTTPServerNameKey): //removed after 1.12 (stable)
 				isHTTP = true
 				httpServerName = stringval
@@ -497,12 +499,21 @@ func TranslateTransaction(
 	}
 
 	if isHTTP {
-		if http.SizeVT() != 0 {
-			event.Http = &http
+		if httpVersion != "" || hasHTTPRequest || hasHTTPResponse {
+			http := &modelpb.HTTP{
+				Version: httpVersion,
+			}
+			if hasHTTPRequest {
+				http.Request = &modelpb.HTTPRequest{Method: httpMethod}
+			}
+			if hasHTTPResponse {
+				http.Response = &modelpb.HTTPResponse{StatusCode: httpStatusCode}
+			}
+			event.Http = http
 		}
 
 		// Set outcome nad result from status code.
-		if statusCode := httpResponse.StatusCode; statusCode > 0 {
+		if statusCode := httpStatusCode; statusCode > 0 {
 			if event.Event.Outcome == outcomeUnknown {
 				event.Event.Outcome = serverHTTPStatusCodeOutcome(int(statusCode))
 			}
@@ -612,13 +623,27 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 		genAiSystem string
 	)
 
-	var http modelpb.HTTP
-	var httpRequest modelpb.HTTPRequest
-	var httpResponse modelpb.HTTPResponse
-	var message modelpb.Message
-	var db modelpb.DB
-	var destinationService modelpb.DestinationService
-	var serviceTarget modelpb.ServiceTarget
+	var (
+		httpMethod      string
+		httpStatusCode  uint32
+		hasHTTPRequest  bool
+		hasHTTPResponse bool
+	)
+	var messageQueueName string
+	var (
+		dbType      string
+		dbStatement string
+		dbInstance  string
+		dbUserName  string
+	)
+	var (
+		destServiceName     string
+		destServiceResource string
+	)
+	var (
+		serviceTargetName string
+		serviceTargetType string
+	)
 	var isHTTP, isDatabase, isRPC, isMessaging, isGenAi bool
 	var samplerType, samplerParam pcommon.Value
 	attributes.Range(func(kDots string, v pcommon.Value) bool {
@@ -646,8 +671,8 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 		case pcommon.ValueTypeInt:
 			switch kDots {
 			case string(semconv25.HTTPStatusCodeKey), string(semconv.HTTPResponseStatusCodeKey):
-				httpResponse.StatusCode = uint32(v.Int())
-				http.Response = &httpResponse
+				httpStatusCode = uint32(v.Int())
+				hasHTTPResponse = true
 				isHTTP = true
 			case string(semconv25.NetPeerPortKey), string(semconv.ServerPortKey), "peer.port":
 				netPeerPort = int(v.Int())
@@ -681,28 +706,28 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 				httpURL = stringval
 				isHTTP = true
 			case string(semconv25.HTTPMethodKey), string(semconv.HTTPRequestMethodKey):
-				httpRequest.Method = stringval
-				http.Request = &httpRequest
+				httpMethod = stringval
+				hasHTTPRequest = true
 				isHTTP = true
 
 			// db.*
 			case "sql.query":
-				if db.Type == "" {
-					db.Type = "sql"
+				if dbType == "" {
+					dbType = "sql"
 				}
 				fallthrough
 			case string(semconv25.DBStatementKey), string(semconv.DBQueryTextKey):
 				// Statement should not be truncated, use original string value.
-				db.Statement = v.Str()
+				dbStatement = v.Str()
 				isDatabase = true
 			case string(semconv25.DBNameKey), string(semconv.DBNamespaceKey), "db.instance", attributeDbElasticsearchClusterName:
-				db.Instance = stringval
+				dbInstance = stringval
 				isDatabase = true
 			case string(semconv.DBSystemKey), string(semconv33.DBSystemNameKey), "db.type":
-				db.Type = stringval
+				dbType = stringval
 				isDatabase = true
 			case string(semconv25.DBUserKey): //removed after 1.25 (experimental)
-				db.UserName = stringval
+				dbUserName = stringval
 				isDatabase = true
 
 			// net.*
@@ -774,7 +799,7 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 			// https://opentelemetry.io/docs/specs/semconv/attributes-registry/messaging
 			// keep both of them for the backward compatibility
 			case string(semconv16.MessagingDestinationKey), string(semconv.MessagingDestinationNameKey), "message_bus.destination":
-				message.QueueName = stringval
+				messageQueueName = stringval
 				isMessaging = true
 			case string(semconv25.MessagingOperationKey), string(semconv.MessagingOperationTypeKey):
 				messageOperation = stringval
@@ -897,19 +922,26 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 		}
 	}
 
-	serviceTarget.Name = peerService
-	destinationService.Name = peerService
-	destinationService.Resource = peerService
+	serviceTargetName = peerService
+	destServiceName = peerService
+	destServiceResource = peerService
 	if peerAddress != "" {
-		destinationService.Resource = peerAddress
+		destServiceResource = peerAddress
 	}
 
 	if isHTTP {
-		if httpResponse.StatusCode > 0 && event.Event.Outcome == outcomeUnknown {
-			event.Event.Outcome = clientHTTPStatusCodeOutcome(int(httpResponse.StatusCode))
+		if httpStatusCode > 0 && event.Event.Outcome == outcomeUnknown {
+			event.Event.Outcome = clientHTTPStatusCodeOutcome(int(httpStatusCode))
 		}
-		if http.SizeVT() != 0 {
-			event.Http = &http
+		if hasHTTPRequest || hasHTTPResponse {
+			http := &modelpb.HTTP{}
+			if hasHTTPRequest {
+				http.Request = &modelpb.HTTPRequest{Method: httpMethod}
+			}
+			if hasHTTPResponse {
+				http.Response = &modelpb.HTTPResponse{StatusCode: httpStatusCode}
+			}
+			event.Http = http
 		}
 		if event.Url == nil {
 			event.Url = &modelpb.URL{}
@@ -917,28 +949,35 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 		event.Url.Original = httpURL
 	}
 	if isDatabase {
-		event.Span.Db = &db
+		event.Span.Db = &modelpb.DB{
+			Type:      dbType,
+			Statement: dbStatement,
+			Instance:  dbInstance,
+			UserName:  dbUserName,
+		}
 	}
 	if isMessaging {
-		event.Span.Message = &message
+		event.Span.Message = &modelpb.Message{
+			QueueName: messageQueueName,
+		}
 	}
 
 	switch {
 	case isDatabase:
 		event.Span.Type = "db"
-		event.Span.Subtype = db.Type
-		serviceTarget.Type = event.Span.Type
+		event.Span.Subtype = dbType
+		serviceTargetType = event.Span.Type
 		if event.Span.Subtype != "" {
-			serviceTarget.Type = event.Span.Subtype
-			if destinationService.Name == "" {
+			serviceTargetType = event.Span.Subtype
+			if destServiceName == "" {
 				// For database requests, we currently just identify
 				// the destination service by db.system.
-				destinationService.Name = event.Span.Subtype
-				destinationService.Resource = event.Span.Subtype
+				destServiceName = event.Span.Subtype
+				destServiceResource = event.Span.Subtype
 			}
 		}
-		if db.Instance != "" {
-			serviceTarget.Name = db.Instance
+		if dbInstance != "" {
+			serviceTargetName = dbInstance
 		}
 	case isMessaging:
 		event.Span.Type = "messaging"
@@ -947,41 +986,41 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 			messageOperation = "send"
 		}
 		event.Span.Action = messageOperation
-		serviceTarget.Type = event.Span.Type
+		serviceTargetType = event.Span.Type
 		if event.Span.Subtype != "" {
-			serviceTarget.Type = event.Span.Subtype
-			if destinationService.Name == "" {
-				destinationService.Name = event.Span.Subtype
-				destinationService.Resource = event.Span.Subtype
+			serviceTargetType = event.Span.Subtype
+			if destServiceName == "" {
+				destServiceName = event.Span.Subtype
+				destServiceResource = event.Span.Subtype
 			}
 		}
-		if destinationService.Resource != "" && message.QueueName != "" {
-			destinationService.Resource += "/" + message.QueueName
+		if destServiceResource != "" && messageQueueName != "" {
+			destServiceResource += "/" + messageQueueName
 		}
-		if message.QueueName != "" && !messageTempDestination {
-			serviceTarget.Name = message.QueueName
+		if messageQueueName != "" && !messageTempDestination {
+			serviceTargetName = messageQueueName
 		}
 	case isRPC:
 		event.Span.Type = "external"
 		event.Span.Subtype = rpcSystem
-		serviceTarget.Type = event.Span.Type
+		serviceTargetType = event.Span.Type
 		if event.Span.Subtype != "" {
-			serviceTarget.Type = event.Span.Subtype
+			serviceTargetType = event.Span.Subtype
 		}
 		// Set destination.service.* from the peer address, unless peer.service was specified.
-		if destinationService.Name == "" {
+		if destServiceName == "" {
 			destHostPort := net.JoinHostPort(destAddr, strconv.Itoa(destPort))
-			destinationService.Name = destHostPort
-			destinationService.Resource = destHostPort
+			destServiceName = destHostPort
+			destServiceResource = destHostPort
 		}
 		if rpcService != "" {
-			serviceTarget.Name = rpcService
+			serviceTargetName = rpcService
 		}
 	case isHTTP:
 		event.Span.Type = "external"
 		subtype := "http"
 		event.Span.Subtype = subtype
-		serviceTarget.Type = event.Span.Subtype
+		serviceTargetType = event.Span.Subtype
 		if fullURL != nil {
 			url := url.URL{Scheme: fullURL.Scheme, Host: fullURL.Host}
 			resource := url.Host
@@ -995,16 +1034,16 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 				}
 			}
 
-			serviceTarget.Name = resource
-			if destinationService.Name == "" {
-				destinationService.Name = url.String()
-				destinationService.Resource = resource
+			serviceTargetName = resource
+			if destServiceName == "" {
+				destServiceName = url.String()
+				destServiceResource = resource
 			}
 		}
 	case isGenAi:
 		event.Span.Type = "genai"
 		event.Span.Subtype = genAiSystem
-		serviceTarget.Type = event.Span.Type
+		serviceTargetType = event.Span.Type
 	default:
 		// Only set event.Span.Type if not already set
 		if event.Span.Type == "" {
@@ -1024,16 +1063,19 @@ func TranslateSpan(spanKind ptrace.SpanKind, attributes pcommon.Map, event *mode
 			Port:    uint32(destPort),
 		}
 	}
-	if destinationService.SizeVT() != 0 {
-		if destinationService.Type == "" {
-			// Copy span type to destination.service.type.
-			destinationService.Type = event.Span.Type
+	if destServiceName != "" || destServiceResource != "" {
+		event.Span.DestinationService = &modelpb.DestinationService{
+			Type:     event.Span.Type,
+			Name:     destServiceName,
+			Resource: destServiceResource,
 		}
-		event.Span.DestinationService = &destinationService
 	}
 
-	if serviceTarget.SizeVT() != 0 {
-		event.Service.Target = &serviceTarget
+	if serviceTargetName != "" || serviceTargetType != "" {
+		event.Service.Target = &modelpb.ServiceTarget{
+			Name: serviceTargetName,
+			Type: serviceTargetType,
+		}
 	}
 
 	if samplerType != (pcommon.Value{}) {
