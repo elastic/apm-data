@@ -216,15 +216,16 @@ func (c *Consumer) convertSpan(
 	}
 	*out = append(*out, event)
 
-	events := otelSpan.Events()
-	event = event.CloneVT()
-	event.Labels = baseEvent.Labels               // only copy common labels to span events
-	event.NumericLabels = baseEvent.NumericLabels // only copy common labels to span events
-	event.Event = &modelpb.Event{}
-	event.Event.Received = baseEvent.Event.Received // only copy event.received to span events
-	event.Destination = nil                         // don't set destination for span events
-	for i := 0; i < events.Len(); i++ {
-		*out = append(*out, c.convertSpanEvent(events.At(i), event, timeDelta))
+	if events := otelSpan.Events(); events.Len() > 0 {
+		event = event.CloneVT()
+		event.Labels = baseEvent.Labels               // only copy common labels to span events
+		event.NumericLabels = baseEvent.NumericLabels // only copy common labels to span events
+		event.Event = &modelpb.Event{}
+		event.Event.Received = baseEvent.Event.Received // only copy event.received to span events
+		event.Destination = nil                         // don't set destination for span events
+		for i := 0; i < events.Len(); i++ {
+			*out = append(*out, c.convertSpanEvent(events.At(i), event, timeDelta))
+		}
 	}
 }
 
