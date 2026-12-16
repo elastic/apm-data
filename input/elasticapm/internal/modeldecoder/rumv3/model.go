@@ -20,6 +20,7 @@ package rumv3
 import (
 	"encoding/json"
 
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 	"github.com/elastic/apm-data/input/elasticapm/internal/modeldecoder/nullable"
 )
 
@@ -556,6 +557,38 @@ func (m *transactionMarks) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (m *transactionMarks) decodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	if m.Events == nil {
+		m.Events = make(map[string]transactionMarkEvents, 2)
+	}
+	for {
+		rawKey, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		k, ok := markEventsLongNames[string(rawKey)]
+		if !ok {
+			k = string(rawKey)
+		}
+		var ev transactionMarkEvents
+		if err := ev.decodeJSON(s); err != nil {
+			return err
+		}
+		m.Events[k] = ev
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 type transactionMarkEvents struct {
 	Measurements map[string]float64 `json:"-"`
 }
@@ -574,6 +607,38 @@ func (m *transactionMarkEvents) UnmarshalJSON(data []byte) error {
 		m.Measurements[nameLong] = val
 	}
 	return nil
+}
+
+func (m *transactionMarkEvents) decodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	if m.Measurements == nil {
+		m.Measurements = make(map[string]float64, 8)
+	}
+	for {
+		rawKey, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		k, ok := markMeasurementsLongNames[string(rawKey)]
+		if !ok {
+			k = string(rawKey)
+		}
+		v, err := s.ReadFloat64()
+		if err != nil {
+			return err
+		}
+		m.Measurements[k] = v
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 var markMeasurementsLongNames = map[string]string{

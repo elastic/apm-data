@@ -34,8 +34,26 @@ import (
 
 // DecodeNestedMetadata decodes metadata from d, updating out.
 func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	root := &metadataRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
+	var root metadataRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback metadataRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metadataRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -49,8 +67,26 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 //
 // DecodeNestedError should be used when the stream in the decoder contains the `error` key
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &errorRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
+	var root errorRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback errorRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback errorRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -67,8 +103,26 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 //
 // DecodeNestedTransaction should be used when the decoder contains the `transaction` key
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &transactionRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
+	var root transactionRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback transactionRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback transactionRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {

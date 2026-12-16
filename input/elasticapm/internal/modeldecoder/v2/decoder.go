@@ -64,22 +64,91 @@ var (
 // DecodeMetadata should be used when the the stream in the decoder does not contain the
 // `metadata` key, but only the metadata data.
 func DecodeMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	return decodeMetadata(decodeIntoMetadata, d, out)
+	var m metadataRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := m.Metadata.DecodeJSON(&s); decErr != nil {
+				var fallback metadata
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metadata
+		err = d.Decode(&fallback)
+		m.Metadata = fallback
+	}
+	if err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	}
+	if err := m.validate(); err != nil {
+		return modeldecoder.NewValidationErr(err)
+	}
+	mapToMetadataModel(&m.Metadata, out)
+	return err
 }
 
 // DecodeNestedMetadata decodes metadata from d, updating out.
 //
 // DecodeNestedMetadata should be used when the stream in the decoder contains the `metadata` key
 func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	return decodeMetadata(decodeIntoMetadataRoot, d, out)
+	var m metadataRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := m.DecodeJSON(&s); decErr != nil {
+				var fallback metadataRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metadataRoot
+		err = d.Decode(&fallback)
+		m = fallback
+	}
+	if err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	}
+	if err := m.validate(); err != nil {
+		return modeldecoder.NewValidationErr(err)
+	}
+	mapToMetadataModel(&m.Metadata, out)
+	return err
 }
 
 // DecodeNestedError decodes an error from d, appending it to batch.
 //
 // DecodeNestedError should be used when the stream in the decoder contains the `error` key
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &errorRoot{}
-	err := d.Decode(root)
+	var root errorRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback errorRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback errorRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
 	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
@@ -96,9 +165,26 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 //
 // DecodeNestedMetricset should be used when the stream in the decoder contains the `metricset` key
 func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &metricsetRoot{}
+	var root metricsetRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback metricsetRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metricsetRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -115,9 +201,26 @@ func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *
 //
 // DecodeNestedSpan should be used when the stream in the decoder contains the `span` key
 func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &spanRoot{}
+	var root spanRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback spanRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback spanRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -133,9 +236,26 @@ func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *model
 //
 // DecodeNestedTransaction should be used when the stream in the decoder contains the `transaction` key
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &transactionRoot{}
+	var root transactionRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback transactionRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback transactionRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -151,9 +271,26 @@ func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch
 //
 // DecodeNestedLog should be used when the stream in the decoder contains the `log` key
 func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &logRoot{}
+	var root logRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScanner(line)
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback logRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback logRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	// Flatten any nested source to set the values for the flat fields
@@ -167,27 +304,6 @@ func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelp
 	mapToLogModel(&root.Log, event)
 	*batch = append(*batch, event)
 	return err
-}
-
-func decodeMetadata(decFn func(d decoder.Decoder, m *metadataRoot) error, d decoder.Decoder, out *modelpb.APMEvent) error {
-	m := &metadataRoot{}
-	var err error
-	if err = decFn(d, m); err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
-	}
-	if err := m.validate(); err != nil {
-		return modeldecoder.NewValidationErr(err)
-	}
-	mapToMetadataModel(&m.Metadata, out)
-	return err
-}
-
-func decodeIntoMetadata(d decoder.Decoder, m *metadataRoot) error {
-	return d.Decode(&m.Metadata)
-}
-
-func decodeIntoMetadataRoot(d decoder.Decoder, m *metadataRoot) error {
-	return d.Decode(m)
 }
 
 func mapToFAASModel(from faas, faas *modelpb.Faas) {
