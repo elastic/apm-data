@@ -24,6 +24,8 @@ import (
 	"fmt"
 	"regexp"
 	"unicode/utf8"
+
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
 var (
@@ -51,6 +53,44 @@ func (val *metadataRoot) processNestedSource() error {
 		return fmt.Errorf("m: %w", err)
 	}
 	return nil
+}
+
+func (val *metadataRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "m":
+			if err := val.Metadata.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *metadata) IsSet() bool {
@@ -103,6 +143,56 @@ func (val *metadata) processNestedSource() error {
 		return fmt.Errorf("n: %w", err)
 	}
 	return nil
+}
+
+func (val *metadata) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "l":
+			if err := s.ReadMapStringAny(&val.Labels); err != nil {
+				return err
+			}
+		case "se":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "u":
+			if err := val.User.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "n":
+			if err := val.Network.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *metadataService) IsSet() bool {
@@ -170,6 +260,68 @@ func (val *metadataService) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "a":
+			if err := val.Agent.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "en":
+			if err := s.ReadNullableString(&val.Environment); err != nil {
+				return err
+			}
+		case "fw":
+			if err := val.Framework.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "la":
+			if err := val.Language.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ru":
+			if err := val.Runtime.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceAgent) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
@@ -197,6 +349,48 @@ func (val *metadataServiceAgent) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataServiceAgent) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceFramework) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
@@ -213,6 +407,48 @@ func (val *metadataServiceFramework) validate() error {
 
 func (val *metadataServiceFramework) processNestedSource() error {
 	return nil
+}
+
+func (val *metadataServiceFramework) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *metadataServiceLanguage) IsSet() bool {
@@ -234,6 +470,48 @@ func (val *metadataServiceLanguage) validate() error {
 
 func (val *metadataServiceLanguage) processNestedSource() error {
 	return nil
+}
+
+func (val *metadataServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *metadataServiceRuntime) IsSet() bool {
@@ -258,6 +536,48 @@ func (val *metadataServiceRuntime) validate() error {
 
 func (val *metadataServiceRuntime) processNestedSource() error {
 	return nil
+}
+
+func (val *metadataServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *user) IsSet() bool {
@@ -295,6 +615,56 @@ func (val *user) processNestedSource() error {
 	return nil
 }
 
+func (val *user) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "ud":
+			if err := s.ReadNullableString(&val.Domain); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableInterface(&val.ID); err != nil {
+				return err
+			}
+		case "em":
+			if err := s.ReadNullableString(&val.Email); err != nil {
+				return err
+			}
+		case "un":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *network) IsSet() bool {
 	return val.Connection.IsSet()
 }
@@ -315,6 +685,44 @@ func (val *network) processNestedSource() error {
 	return nil
 }
 
+func (val *network) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "c":
+			if err := val.Connection.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *networkConnection) IsSet() bool {
 	return val.Type.IsSet()
 }
@@ -328,6 +736,44 @@ func (val *networkConnection) validate() error {
 
 func (val *networkConnection) processNestedSource() error {
 	return nil
+}
+
+func (val *networkConnection) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *errorRoot) IsSet() bool {
@@ -351,6 +797,44 @@ func (val *errorRoot) processNestedSource() error {
 		return fmt.Errorf("e: %w", err)
 	}
 	return nil
+}
+
+func (val *errorRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "e":
+			if err := val.Error.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *errorEvent) IsSet() bool {
@@ -434,6 +918,80 @@ func (val *errorEvent) processNestedSource() error {
 	return nil
 }
 
+func (val *errorEvent) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "timestamp":
+			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
+				return err
+			}
+		case "log":
+			if err := val.Log.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "cl":
+			if err := s.ReadNullableString(&val.Culprit); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "pid":
+			if err := s.ReadNullableString(&val.ParentID); err != nil {
+				return err
+			}
+		case "tid":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		case "xid":
+			if err := s.ReadNullableString(&val.TransactionID); err != nil {
+				return err
+			}
+		case "ex":
+			if err := val.Exception.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "x":
+			if err := val.Transaction.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "c":
+			if err := val.Context.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *errorLog) IsSet() bool {
 	return val.Level.IsSet() || val.LoggerName.IsSet() || val.Message.IsSet() || val.ParamMessage.IsSet() || (len(val.Stacktrace) > 0)
 }
@@ -466,6 +1024,76 @@ func (val *errorLog) processNestedSource() error {
 	return nil
 }
 
+func (val *errorLog) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "lv":
+			if err := s.ReadNullableString(&val.Level); err != nil {
+				return err
+			}
+		case "ln":
+			if err := s.ReadNullableString(&val.LoggerName); err != nil {
+				return err
+			}
+		case "mg":
+			if err := s.ReadNullableString(&val.Message); err != nil {
+				return err
+			}
+		case "pmg":
+			if err := s.ReadNullableString(&val.ParamMessage); err != nil {
+				return err
+			}
+		case "st":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Stacktrace = nil
+			} else {
+				val.Stacktrace = val.Stacktrace[:0]
+				for elemMore {
+					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
+					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *stacktraceFrame) IsSet() bool {
 	return val.AbsPath.IsSet() || val.Classname.IsSet() || val.ContextLine.IsSet() || val.Filename.IsSet() || val.Function.IsSet() || val.Module.IsSet() || (len(val.PostContext) > 0) || (len(val.PreContext) > 0) || val.ColumnNumber.IsSet() || val.LineNumber.IsSet()
 }
@@ -479,6 +1107,80 @@ func (val *stacktraceFrame) validate() error {
 
 func (val *stacktraceFrame) processNestedSource() error {
 	return nil
+}
+
+func (val *stacktraceFrame) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "ap":
+			if err := s.ReadNullableString(&val.AbsPath); err != nil {
+				return err
+			}
+		case "cn":
+			if err := s.ReadNullableString(&val.Classname); err != nil {
+				return err
+			}
+		case "cli":
+			if err := s.ReadNullableString(&val.ContextLine); err != nil {
+				return err
+			}
+		case "f":
+			if err := s.ReadNullableString(&val.Filename); err != nil {
+				return err
+			}
+		case "fn":
+			if err := s.ReadNullableString(&val.Function); err != nil {
+				return err
+			}
+		case "mo":
+			if err := s.ReadNullableString(&val.Module); err != nil {
+				return err
+			}
+		case "poc":
+			if err := s.ReadStringSlice(&val.PostContext); err != nil {
+				return err
+			}
+		case "prc":
+			if err := s.ReadStringSlice(&val.PreContext); err != nil {
+				return err
+			}
+		case "co":
+			if err := s.ReadNullableInt(&val.ColumnNumber); err != nil {
+				return err
+			}
+		case "li":
+			if err := s.ReadNullableInt(&val.LineNumber); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *errorException) IsSet() bool {
@@ -532,6 +1234,104 @@ func (val *errorException) processNestedSource() error {
 	return nil
 }
 
+func (val *errorException) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "at":
+			if err := s.ReadMapStringAny(&val.Attributes); err != nil {
+				return err
+			}
+		case "cd":
+			if err := s.ReadNullableInterface(&val.Code); err != nil {
+				return err
+			}
+		case "ca":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Cause = nil
+			} else {
+				val.Cause = val.Cause[:0]
+				for elemMore {
+					val.Cause = append(val.Cause, errorException{})
+					if err := val.Cause[len(val.Cause)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "mg":
+			if err := s.ReadNullableString(&val.Message); err != nil {
+				return err
+			}
+		case "mo":
+			if err := s.ReadNullableString(&val.Module); err != nil {
+				return err
+			}
+		case "st":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Stacktrace = nil
+			} else {
+				val.Stacktrace = val.Stacktrace[:0]
+				for elemMore {
+					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
+					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "hd":
+			if err := s.ReadNullableBool(&val.Handled); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *errorTransactionRef) IsSet() bool {
 	return val.Name.IsSet() || val.Type.IsSet() || val.Sampled.IsSet()
 }
@@ -548,6 +1348,52 @@ func (val *errorTransactionRef) validate() error {
 
 func (val *errorTransactionRef) processNestedSource() error {
 	return nil
+}
+
+func (val *errorTransactionRef) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "sm":
+			if err := s.ReadNullableBool(&val.Sampled); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *context) IsSet() bool {
@@ -615,6 +1461,68 @@ func (val *context) processNestedSource() error {
 	return nil
 }
 
+func (val *context) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "cu":
+			if err := s.ReadMapStringAny(&val.Custom); err != nil {
+				return err
+			}
+		case "g":
+			if err := s.ReadMapStringAny(&val.Tags); err != nil {
+				return err
+			}
+		case "se":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "u":
+			if err := val.User.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "q":
+			if err := val.Request.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "p":
+			if err := val.Page.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "r":
+			if err := val.Response.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextService) IsSet() bool {
 	return val.Agent.IsSet() || val.Environment.IsSet() || val.Framework.IsSet() || val.Language.IsSet() || val.Name.IsSet() || val.Runtime.IsSet() || val.Version.IsSet()
 }
@@ -671,6 +1579,68 @@ func (val *contextService) processNestedSource() error {
 	return nil
 }
 
+func (val *contextService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "a":
+			if err := val.Agent.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "en":
+			if err := s.ReadNullableString(&val.Environment); err != nil {
+				return err
+			}
+		case "fw":
+			if err := val.Framework.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "la":
+			if err := val.Language.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ru":
+			if err := val.Runtime.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceAgent) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
@@ -687,6 +1657,48 @@ func (val *contextServiceAgent) validate() error {
 
 func (val *contextServiceAgent) processNestedSource() error {
 	return nil
+}
+
+func (val *contextServiceAgent) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextServiceFramework) IsSet() bool {
@@ -707,6 +1719,48 @@ func (val *contextServiceFramework) processNestedSource() error {
 	return nil
 }
 
+func (val *contextServiceFramework) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceLanguage) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
@@ -725,6 +1779,48 @@ func (val *contextServiceLanguage) processNestedSource() error {
 	return nil
 }
 
+func (val *contextServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceRuntime) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
@@ -741,6 +1837,48 @@ func (val *contextServiceRuntime) validate() error {
 
 func (val *contextServiceRuntime) processNestedSource() error {
 	return nil
+}
+
+func (val *contextServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "ve":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextRequest) IsSet() bool {
@@ -764,6 +1902,56 @@ func (val *contextRequest) processNestedSource() error {
 	return nil
 }
 
+func (val *contextRequest) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "en":
+			if err := s.ReadMapStringAny(&val.Env); err != nil {
+				return err
+			}
+		case "he":
+			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
+				return err
+			}
+		case "hve":
+			if err := s.ReadNullableString(&val.HTTPVersion); err != nil {
+				return err
+			}
+		case "mt":
+			if err := s.ReadNullableString(&val.Method); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextPage) IsSet() bool {
 	return val.Referer.IsSet() || val.URL.IsSet()
 }
@@ -776,6 +1964,48 @@ func (val *contextPage) processNestedSource() error {
 	return nil
 }
 
+func (val *contextPage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "rf":
+			if err := s.ReadNullableString(&val.Referer); err != nil {
+				return err
+			}
+		case "url":
+			if err := s.ReadNullableString(&val.URL); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextResponse) IsSet() bool {
 	return val.Headers.IsSet() || val.DecodedBodySize.IsSet() || val.EncodedBodySize.IsSet() || val.StatusCode.IsSet() || val.TransferSize.IsSet()
 }
@@ -786,6 +2016,60 @@ func (val *contextResponse) validate() error {
 
 func (val *contextResponse) processNestedSource() error {
 	return nil
+}
+
+func (val *contextResponse) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "he":
+			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
+				return err
+			}
+		case "dbs":
+			if err := s.ReadNullableInt(&val.DecodedBodySize); err != nil {
+				return err
+			}
+		case "ebs":
+			if err := s.ReadNullableInt(&val.EncodedBodySize); err != nil {
+				return err
+			}
+		case "sc":
+			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
+				return err
+			}
+		case "ts":
+			if err := s.ReadNullableInt(&val.TransferSize); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionRoot) IsSet() bool {
@@ -809,6 +2093,44 @@ func (val *transactionRoot) processNestedSource() error {
 		return fmt.Errorf("x: %w", err)
 	}
 	return nil
+}
+
+func (val *transactionRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "x":
+			if err := val.Transaction.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transaction) IsSet() bool {
@@ -927,6 +2249,140 @@ func (val *transaction) processNestedSource() error {
 	return nil
 }
 
+func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "k":
+			if err := val.Marks.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "tid":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "y":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Spans = nil
+			} else {
+				val.Spans = val.Spans[:0]
+				for elemMore {
+					val.Spans = append(val.Spans, span{})
+					if err := val.Spans[len(val.Spans)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "me":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Metricsets = nil
+			} else {
+				val.Metricsets = val.Metricsets[:0]
+				for elemMore {
+					val.Metricsets = append(val.Metricsets, transactionMetricset{})
+					if err := val.Metricsets[len(val.Metricsets)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "rt":
+			if err := s.ReadNullableString(&val.Result); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "o":
+			if err := s.ReadNullableString(&val.Outcome); err != nil {
+				return err
+			}
+		case "pid":
+			if err := s.ReadNullableString(&val.ParentID); err != nil {
+				return err
+			}
+		case "ses":
+			if err := val.Session.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "c":
+			if err := val.Context.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "exp":
+			if err := val.UserExperience.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "yc":
+			if err := val.SpanCount.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "sr":
+			if err := s.ReadNullableFloat64(&val.SampleRate); err != nil {
+				return err
+			}
+		case "d":
+			if err := s.ReadNullableFloat64(&val.Duration); err != nil {
+				return err
+			}
+		case "sm":
+			if err := s.ReadNullableBool(&val.Sampled); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionMarks) IsSet() bool {
 	return (len(val.Events) > 0)
 }
@@ -939,6 +2395,10 @@ func (val *transactionMarks) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionMarks) DecodeJSON(s *decoder.Scanner) error {
+	return val.decodeJSON(s)
+}
+
 func (val *transactionMarkEvents) IsSet() bool {
 	return (len(val.Measurements) > 0)
 }
@@ -949,6 +2409,10 @@ func (val *transactionMarkEvents) validate() error {
 
 func (val *transactionMarkEvents) processNestedSource() error {
 	return nil
+}
+
+func (val *transactionMarkEvents) DecodeJSON(s *decoder.Scanner) error {
+	return val.decodeJSON(s)
 }
 
 func (val *span) IsSet() bool {
@@ -1024,6 +2488,108 @@ func (val *span) processNestedSource() error {
 	return nil
 }
 
+func (val *span) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "st":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Stacktrace = nil
+			} else {
+				val.Stacktrace = val.Stacktrace[:0]
+				for elemMore {
+					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
+					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "su":
+			if err := s.ReadNullableString(&val.Subtype); err != nil {
+				return err
+			}
+		case "ac":
+			if err := s.ReadNullableString(&val.Action); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "o":
+			if err := s.ReadNullableString(&val.Outcome); err != nil {
+				return err
+			}
+		case "c":
+			if err := val.Context.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "pi":
+			if err := s.ReadNullableInt(&val.ParentIndex); err != nil {
+				return err
+			}
+		case "sr":
+			if err := s.ReadNullableFloat64(&val.SampleRate); err != nil {
+				return err
+			}
+		case "s":
+			if err := s.ReadNullableFloat64(&val.Start); err != nil {
+				return err
+			}
+		case "d":
+			if err := s.ReadNullableFloat64(&val.Duration); err != nil {
+				return err
+			}
+		case "sy":
+			if err := s.ReadNullableBool(&val.Sync); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContext) IsSet() bool {
 	return (len(val.Tags) > 0) || val.Service.IsSet() || val.Destination.IsSet() || val.HTTP.IsSet()
 }
@@ -1073,6 +2639,56 @@ func (val *spanContext) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContext) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "g":
+			if err := s.ReadMapStringAny(&val.Tags); err != nil {
+				return err
+			}
+		case "se":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "dt":
+			if err := val.Destination.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "h":
+			if err := val.HTTP.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextService) IsSet() bool {
 	return val.Agent.IsSet() || val.Name.IsSet()
 }
@@ -1099,6 +2715,48 @@ func (val *spanContextService) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContextService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "a":
+			if err := val.Agent.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextDestination) IsSet() bool {
 	return val.Service.IsSet() || val.Address.IsSet() || val.Port.IsSet()
 }
@@ -1120,6 +2778,52 @@ func (val *spanContextDestination) processNestedSource() error {
 		return fmt.Errorf("se: %w", err)
 	}
 	return nil
+}
+
+func (val *spanContextDestination) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "se":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "ad":
+			if err := s.ReadNullableString(&val.Address); err != nil {
+				return err
+			}
+		case "po":
+			if err := s.ReadNullableInt(&val.Port); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *spanContextDestinationService) IsSet() bool {
@@ -1146,6 +2850,52 @@ func (val *spanContextDestinationService) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContextDestinationService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "n":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "rc":
+			if err := s.ReadNullableString(&val.Resource); err != nil {
+				return err
+			}
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextHTTP) IsSet() bool {
 	return val.Method.IsSet() || val.URL.IsSet() || val.Response.IsSet() || val.StatusCode.IsSet()
 }
@@ -1169,6 +2919,56 @@ func (val *spanContextHTTP) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContextHTTP) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "mt":
+			if err := s.ReadNullableString(&val.Method); err != nil {
+				return err
+			}
+		case "url":
+			if err := s.ReadNullableString(&val.URL); err != nil {
+				return err
+			}
+		case "r":
+			if err := val.Response.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "sc":
+			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextHTTPResponse) IsSet() bool {
 	return val.DecodedBodySize.IsSet() || val.EncodedBodySize.IsSet() || val.TransferSize.IsSet()
 }
@@ -1179,6 +2979,52 @@ func (val *spanContextHTTPResponse) validate() error {
 
 func (val *spanContextHTTPResponse) processNestedSource() error {
 	return nil
+}
+
+func (val *spanContextHTTPResponse) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "dbs":
+			if err := s.ReadNullableInt(&val.DecodedBodySize); err != nil {
+				return err
+			}
+		case "ebs":
+			if err := s.ReadNullableInt(&val.EncodedBodySize); err != nil {
+				return err
+			}
+		case "ts":
+			if err := s.ReadNullableInt(&val.TransferSize); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionMetricset) IsSet() bool {
@@ -1212,6 +3058,48 @@ func (val *transactionMetricset) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionMetricset) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "y":
+			if err := val.Span.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "sa":
+			if err := val.Samples.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricsetSpanRef) IsSet() bool {
 	return val.Subtype.IsSet() || val.Type.IsSet()
 }
@@ -1228,6 +3116,48 @@ func (val *metricsetSpanRef) validate() error {
 
 func (val *metricsetSpanRef) processNestedSource() error {
 	return nil
+}
+
+func (val *metricsetSpanRef) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "su":
+			if err := s.ReadNullableString(&val.Subtype); err != nil {
+				return err
+			}
+		case "t":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionMetricsetSamples) IsSet() bool {
@@ -1258,6 +3188,48 @@ func (val *transactionMetricsetSamples) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionMetricsetSamples) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "ysc":
+			if err := val.SpanSelfTimeCount.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "yss":
+			if err := val.SpanSelfTimeSum.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricsetSampleValue) IsSet() bool {
 	return val.Value.IsSet()
 }
@@ -1271,6 +3243,44 @@ func (val *metricsetSampleValue) validate() error {
 
 func (val *metricsetSampleValue) processNestedSource() error {
 	return nil
+}
+
+func (val *metricsetSampleValue) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "v":
+			if err := s.ReadNullableFloat64(&val.Value); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionSession) IsSet() bool {
@@ -1289,6 +3299,48 @@ func (val *transactionSession) validate() error {
 
 func (val *transactionSession) processNestedSource() error {
 	return nil
+}
+
+func (val *transactionSession) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "seq":
+			if err := s.ReadNullableInt(&val.Sequence); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionUserExperience) IsSet() bool {
@@ -1318,6 +3370,56 @@ func (val *transactionUserExperience) processNestedSource() error {
 		return fmt.Errorf("lt: %w", err)
 	}
 	return nil
+}
+
+func (val *transactionUserExperience) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "cls":
+			if err := s.ReadNullableFloat64(&val.CumulativeLayoutShift); err != nil {
+				return err
+			}
+		case "fid":
+			if err := s.ReadNullableFloat64(&val.FirstInputDelay); err != nil {
+				return err
+			}
+		case "tbt":
+			if err := s.ReadNullableFloat64(&val.TotalBlockingTime); err != nil {
+				return err
+			}
+		case "lt":
+			if err := val.Longtask.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *longtaskMetrics) IsSet() bool {
@@ -1350,6 +3452,52 @@ func (val *longtaskMetrics) processNestedSource() error {
 	return nil
 }
 
+func (val *longtaskMetrics) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "count":
+			if err := s.ReadNullableInt(&val.Count); err != nil {
+				return err
+			}
+		case "max":
+			if err := s.ReadNullableFloat64(&val.Max); err != nil {
+				return err
+			}
+		case "sum":
+			if err := s.ReadNullableFloat64(&val.Sum); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionSpanCount) IsSet() bool {
 	return val.Dropped.IsSet() || val.Started.IsSet()
 }
@@ -1363,4 +3511,46 @@ func (val *transactionSpanCount) validate() error {
 
 func (val *transactionSpanCount) processNestedSource() error {
 	return nil
+}
+
+func (val *transactionSpanCount) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "dd":
+			if err := s.ReadNullableInt(&val.Dropped); err != nil {
+				return err
+			}
+		case "sd":
+			if err := s.ReadNullableInt(&val.Started); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
