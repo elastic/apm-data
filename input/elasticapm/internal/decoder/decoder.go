@@ -49,6 +49,9 @@ type BytesDecoder interface {
 	// any trailing stream error (such as io.EOF) to return on successful decode.
 	// When ok is false, the caller should return streamErr without decoding.
 	NextJSONBytes() (line []byte, streamErr error, ok bool)
+	// StringCache returns a per-decoder StringCache for interning and batching
+	// decoded JSON strings, or nil if caching is disabled.
+	StringCache() *StringCache
 	// FallbackDecodeError re-decodes line into v using jsoniter to produce a
 	// consistent error message when zero-reflection decoding fails.
 	FallbackDecodeError(line []byte, v any, decErr error) error
@@ -85,13 +88,18 @@ func (d JSONDecoder) Decode(v interface{}) error {
 		if !hasData {
 			return streamErr
 		}
-		s := NewScanner(line)
+		s := NewScannerWithCache(line, d.StringCache())
 		if err := jd.DecodeJSON(&s); err != nil {
 			return d.FallbackDecodeError(line, v, err)
 		}
 		return streamErr
 	}
 	return d.Decoder.Decode(v)
+}
+
+// StringCache implements BytesDecoder for JSONDecoder.
+func (d JSONDecoder) StringCache() *StringCache {
+	return nil
 }
 
 // NextJSONBytes implements BytesDecoder for JSONDecoder.

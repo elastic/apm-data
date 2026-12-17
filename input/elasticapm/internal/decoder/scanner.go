@@ -18,9 +18,11 @@
 package decoder
 
 import (
+	"encoding/binary"
 	stdjson "encoding/json"
 	"errors"
 	"math"
+	"math/bits"
 	"net/http"
 	"strconv"
 	"time"
@@ -60,15 +62,104 @@ var (
 	errInvalidHTTPHeader = errors.New("invalid HTTPHeader")
 )
 
+const (
+	stringCacheSize = 256
+	minCachedStrLen = 2
+	maxCachedStrLen = 256
+)
+
+// StringCache interns repeated JSON strings using the same 256-slot open hash
+// cache design as encoding/json/v2 so repeated strings across an NDJSON stream
+// (filenames, functions, modules, types, header names, etc.) do not reallocate.
+type StringCache struct {
+	entries [stringCacheSize]string
+	dirty   [stringCacheSize / 64]uint64
+}
+
+// Reset clears all populated string cache entries so no strings are retained
+// across streams.
+func (c *StringCache) Reset() {
+	for w, m := range c.dirty {
+		for m != 0 {
+			tz := bits.TrailingZeros64(m)
+			c.entries[w*64+tz] = ""
+			m &= m - 1
+		}
+		c.dirty[w] = 0
+	}
+}
+
+func (c *StringCache) makeString(b []byte) string {
+	if len(b) < minCachedStrLen || len(b) > maxCachedStrLen {
+		return string(b)
+	}
+	var h uint32
+	switch {
+	case len(b) >= 8:
+		lo := binary.LittleEndian.Uint64(b[:8])
+		hi := binary.LittleEndian.Uint64(b[len(b)-8:])
+		h = hash64(uint32(lo), uint32(lo>>32)) ^ hash64(uint32(hi), uint32(hi>>32))
+	case len(b) >= 4:
+		lo := binary.LittleEndian.Uint32(b[:4])
+		hi := binary.LittleEndian.Uint32(b[len(b)-4:])
+		h = hash64(lo, hi)
+	default:
+		lo := binary.LittleEndian.Uint16(b[:2])
+		hi := binary.LittleEndian.Uint16(b[len(b)-2:])
+		h = hash64(uint32(lo), uint32(hi))
+	}
+	i := h & (stringCacheSize - 1)
+	if s := c.entries[i]; s == string(b) {
+		return s
+	}
+	s := string(b)
+	c.entries[i] = s
+	c.dirty[i>>6] |= 1 << (i & 63)
+	return s
+}
+
+// hash64 is XXH32 over an 8-byte window without final avalanche mixing,
+// matching encoding/json/v2's string cache hash.
+func hash64(lo, hi uint32) uint32 {
+	const (
+		prime3 = 0xc2b2ae3d
+		prime4 = 0x27d4eb2f
+		prime5 = 0x165667b1
+	)
+	h := uint32(prime5 + 8)
+	h += lo * prime3
+	h = bits.RotateLeft32(h, 17) * prime4
+	h += hi * prime3
+	h = bits.RotateLeft32(h, 17) * prime4
+	return h
+}
+
 // Scanner is a zero-reflection JSON scanner operating directly on a byte slice.
 type Scanner struct {
-	data []byte
-	pos  int
+	cache *StringCache
+	data  []byte
+	pos   int
 }
 
 // NewScanner returns a Scanner positioned at the beginning of data.
 func NewScanner(data []byte) Scanner {
 	return Scanner{data: data}
+}
+
+// NewScannerWithCache returns a Scanner positioned at the beginning of data
+// that uses cache (when non-nil) to intern and batch decoded Go strings.
+func NewScannerWithCache(data []byte, cache *StringCache) Scanner {
+	return Scanner{data: data, cache: cache}
+}
+
+func (s *Scanner) allocString(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	if s.cache != nil {
+		return s.cache.makeString(b)
+	}
+	return string(b)
 }
 
 // Pos returns the current byte offset in the input slice.
@@ -231,10 +322,7 @@ func (s *Scanner) ReadKeyString() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(key) == 0 {
-		return "", nil
-	}
-	return string(key), nil
+	return s.allocString(key), nil
 }
 
 // FoldASCII lowercases ASCII uppercase bytes from key into buf and returns true.
@@ -314,6 +402,17 @@ func (s *Scanner) readStringNoSpace() (string, error) {
 	}
 	pos++
 	start := pos
+	for pos+8 <= len(data) {
+		w := binary.LittleEndian.Uint64(data[pos:])
+		q := w ^ 0x2222222222222222
+		b := w ^ 0x5c5c5c5c5c5c5c5c
+		mask := (w | (w - 0x2020202020202020) | ((q - 0x0101010101010101) &^ q) | ((b - 0x0101010101010101) &^ b)) & 0x8080808080808080
+		if mask != 0 {
+			pos += bits.TrailingZeros64(mask) >> 3
+			break
+		}
+		pos += 8
+	}
 	for pos < len(data) && safeStringChar[data[pos]] {
 		pos++
 	}
@@ -323,10 +422,7 @@ func (s *Scanner) readStringNoSpace() (string, error) {
 	c := data[pos]
 	if c == '"' {
 		s.pos = pos + 1
-		if pos == start {
-			return "", nil
-		}
-		return string(data[start:pos]), nil
+		return s.allocString(data[start:pos]), nil
 	}
 	if c == '\\' {
 		s.pos = start
@@ -335,7 +431,7 @@ func (s *Scanner) readStringNoSpace() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return string(b), nil
+		return s.allocString(b), nil
 	}
 	return "", errInvalidString
 }
@@ -897,7 +993,12 @@ func (s *Scanner) ReadStringSlice(dst *[]string) error {
 		*dst = nil
 		return nil
 	}
-	out := (*dst)[:0]
+	var out []string
+	if cap(*dst) == 0 {
+		out = make([]string, 0, 4)
+	} else {
+		out = (*dst)[:0]
+	}
 	for {
 		s.skipSpace()
 		if s.pos >= len(s.data) {
@@ -909,7 +1010,7 @@ func (s *Scanner) ReadStringSlice(dst *[]string) error {
 			}
 			out = append(out, "")
 		} else {
-			v, err := s.ReadString()
+			v, err := s.readStringNoSpace()
 			if err != nil {
 				return err
 			}

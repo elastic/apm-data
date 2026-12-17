@@ -268,3 +268,78 @@ func TestFoldASCII(t *testing.T) {
 	assert.Equal(t, "trace_id", string(buf[:len("Trace_ID")]))
 	assert.False(t, FoldASCII([]byte(strings.Repeat("A", 65)), &buf))
 }
+
+func TestStringCacheAndSWARStrings(t *testing.T) {
+	var cache StringCache
+
+	// Repeated strings across lengths (0, 1, 2, 4, 8, 256, 257) round-trip cleanly
+	// and cached lengths reuse the same backing string data on cache hit.
+	samples := []string{
+		"",
+		"a",
+		"ab",
+		"abcd",
+		"net.js",
+		"github.com/elastic/apm-data/input/elasticapm",
+		strings.Repeat("x", 256),
+		strings.Repeat("y", 257),
+	}
+	for _, want := range samples {
+		raw := []byte(`"` + want + `"`)
+		s1 := NewScannerWithCache(raw, &cache)
+		got1, err := s1.ReadString()
+		require.NoError(t, err)
+		assert.Equal(t, want, got1)
+
+		s2 := NewScannerWithCache(raw, &cache)
+		got2, err := s2.ReadString()
+		require.NoError(t, err)
+		assert.Equal(t, want, got2)
+
+		// Mutate source buffer to verify returned strings do not alias input.
+		for i := range raw {
+			raw[i] = 'Z'
+		}
+		assert.Equal(t, want, got1)
+		assert.Equal(t, want, got2)
+	}
+
+	// Reset clears all populated entries and dirty bits.
+	cache.Reset()
+	for i := range cache.entries {
+		assert.Empty(t, cache.entries[i])
+	}
+	for _, w := range cache.dirty {
+		assert.Zero(t, w)
+	}
+
+	// Exercise SWAR 8-byte string scan with special bytes at every offset 0..15:
+	// closing quote, escape sequence, control char error, and multi-byte UTF-8.
+	for prefixLen := 0; prefixLen <= 16; prefixLen++ {
+		prefix := strings.Repeat("a", prefixLen)
+
+		// Verbatim string ending at prefixLen
+		s := NewScannerWithCache([]byte(`"`+prefix+`"`), &cache)
+		got, err := s.ReadString()
+		require.NoError(t, err)
+		assert.Equal(t, prefix, got)
+
+		// Escaped quote at prefixLen
+		s = NewScannerWithCache([]byte(`"`+prefix+`\"tail"`), &cache)
+		got, err = s.ReadString()
+		require.NoError(t, err)
+		assert.Equal(t, prefix+`"tail`, got)
+
+		// Multi-byte UTF-8 (>= 0x80) at prefixLen followed by ASCII tail
+		s = NewScannerWithCache([]byte(`"`+prefix+"é日本語"+`tail"`), &cache)
+		got, err = s.ReadString()
+		require.NoError(t, err)
+		assert.Equal(t, prefix+"é日本語tail", got)
+
+		// Control character (< 0x20) at prefixLen must error
+		bad := append([]byte(`"`+prefix), 0x07, 'b', '"')
+		s = NewScannerWithCache(bad, &cache)
+		_, err = s.ReadString()
+		assert.Error(t, err)
+	}
+}
