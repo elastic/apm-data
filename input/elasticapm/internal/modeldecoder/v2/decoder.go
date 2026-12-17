@@ -65,8 +65,7 @@ func DecodeMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := m.Metadata.DecodeJSON(&s); decErr != nil {
-				var fallback metadata
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -77,7 +76,7 @@ func DecodeMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 		m.Metadata = fallback
 	}
 	if err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := m.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)
@@ -98,8 +97,7 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := m.DecodeJSON(&s); decErr != nil {
-				var fallback metadataRoot
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -110,7 +108,7 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 		m = fallback
 	}
 	if err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := m.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)
@@ -161,8 +159,7 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := root.DecodeJSON(&s); decErr != nil {
-				var fallback errorRoot
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -174,7 +171,7 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 	}
 	if err != nil && err != io.EOF {
 		putStacktraceScratch(sp, root.Error.Log.Stacktrace)
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		putStacktraceScratch(sp, root.Error.Log.Stacktrace)
@@ -199,8 +196,7 @@ func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := root.DecodeJSON(&s); decErr != nil {
-				var fallback metricsetRoot
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -211,7 +207,7 @@ func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *
 		root = fallback
 	}
 	if err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)
@@ -237,8 +233,7 @@ func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *model
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := root.DecodeJSON(&s); decErr != nil {
-				var fallback spanRoot
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -250,7 +245,7 @@ func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *model
 	}
 	if err != nil && err != io.EOF {
 		putStacktraceScratch(sp, root.Span.Stacktrace)
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		putStacktraceScratch(sp, root.Span.Stacktrace)
@@ -275,8 +270,7 @@ func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := root.DecodeJSON(&s); decErr != nil {
-				var fallback transactionRoot
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -287,7 +281,7 @@ func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch
 		root = fallback
 	}
 	if err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)
@@ -310,8 +304,7 @@ func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelp
 		} else {
 			s := decoder.NewScannerWithCache(line, bd.StringCache())
 			if decErr := root.DecodeJSON(&s); decErr != nil {
-				var fallback logRoot
-				err = bd.FallbackDecodeError(line, &fallback, decErr)
+				err = bd.DecodeError(decErr)
 			} else {
 				err = streamErr
 			}
@@ -322,7 +315,7 @@ func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelp
 		root = fallback
 	}
 	if err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+		return modeldecoder.NewDecoderErr(err)
 	}
 	// Flatten any nested source to set the values for the flat fields
 	if err := root.processNestedSource(); err != nil {

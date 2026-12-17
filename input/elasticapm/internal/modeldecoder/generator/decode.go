@@ -22,6 +22,8 @@ import (
 	"go/types"
 	"io"
 	"strings"
+
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
 type decodeField struct {
@@ -44,7 +46,7 @@ func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 	raw, err := s.ReadRawValue()
 	if err != nil {
-		return err
+		return s.WrapError(err, decoder.InSkipped, "")
 	}
 	if len(raw) == 4 && string(raw) == "null" {
 		return nil
@@ -56,6 +58,20 @@ func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 	}
 
 	fields := g.collectDecodeFields(structTyp)
+	typeName := g.parsed.pkgName + "." + structTyp.name
+	// Errors in the keys of a struct are reported differently depending on
+	// the number of distinct keys, counting each key and its lowercase form.
+	keys := make(map[string]struct{})
+	for _, df := range fields {
+		keys[df.jsonKey] = struct{}{}
+		keys[strings.ToLower(df.jsonKey)] = struct{}{}
+	}
+	// An unexpected separator is attributed to the struct only when it has
+	// few keys.
+	structCtx, sepErrPrefix := "decoder.InStruct", typeName+"."
+	if len(keys) > decoder.MaxSmallStructKeys {
+		structCtx, sepErrPrefix = "decoder.InLargeStruct", ""
+	}
 	allLowerASCII := true
 	for _, df := range fields {
 		for i := 0; i < len(df.jsonKey); i++ {
@@ -73,21 +89,24 @@ func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 	fmt.Fprintf(&g.buf, `
 func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, %[2]s, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, %[2]s, %[3]q)
 		}
-`, structTyp.name)
+`, structTyp.name, structCtx, typeName+".")
 
 	if len(fields) == 0 {
-		fmt.Fprint(&g.buf, `		if err := s.SkipValue(); err != nil {
-			return err
+		fmt.Fprintf(&g.buf, `		if err := s.SkipValue(); err != nil {
+			return s.WrapError(err, decoder.InSkipped, %q)
 		}
-`)
+`, typeName+".")
 	} else {
 		if allLowerASCII {
 			fmt.Fprint(&g.buf, `		folded := false
@@ -98,7 +117,7 @@ func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 `)
 		for _, df := range fields {
 			fmt.Fprintf(&g.buf, "		case %q:\n", df.jsonKey)
-			if err := g.generateFieldDecode(&g.buf, df); err != nil {
+			if err := g.generateFieldDecode(&g.buf, df, typeName+"."+strings.ReplaceAll(df.selector, ".", ": ")+": "); err != nil {
 				return fmt.Errorf("error generating DecodeJSON() for '%s': %w", flattenName(key, df.field), err)
 			}
 		}
@@ -113,23 +132,23 @@ func (val *%s) DecodeJSON(s *decoder.Scanner) error {
 			}
 `)
 		}
-		fmt.Fprint(&g.buf, `			if err := s.SkipValue(); err != nil {
-				return err
+		fmt.Fprintf(&g.buf, `			if err := s.SkipValue(); err != nil {
+				return s.WrapError(err, decoder.InSkipped, %q)
 			}
 		}
-`)
+`, typeName+".")
 	}
 
-	fmt.Fprint(&g.buf, `		more, err = s.ReadObjectMore()
+	fmt.Fprintf(&g.buf, `		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, %s, %q)
 		}
 		if !more {
 			return nil
 		}
 	}
 }
-`)
+`, structCtx, sepErrPrefix)
 	return nil
 }
 
@@ -212,9 +231,15 @@ func isStringSlice(t types.Type) bool {
 	return ok && b.Kind() == types.String
 }
 
-func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
+// generateFieldDecode writes the code decoding the field df. Errors are
+// wrapped with errPrefix, which identifies the field.
+func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField, errPrefix string) error {
 	f := df.field
 	sel := "val." + df.selector
+	wrapErr := func(ctx, prefix string) string {
+		return fmt.Sprintf("s.WrapError(err, decoder.%s, %q)", ctx, prefix)
+	}
+	inValue := wrapErr("InValue", errPrefix)
 	noCache, err := parseDecodeNoCache(f)
 	if err != nil {
 		return err
@@ -229,39 +254,43 @@ func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 		if noCache {
 			method = "ReadNullableStringUncached"
 		}
-		fmt.Fprintf(w, "\t\t\tif err := s.%s(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", method, sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.%s(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", method, sel, inValue)
 		return nil
 	case nullableTypeInt:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInt(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInt(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inValue)
 		return nil
 	case nullableTypeInt64:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInt64(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInt64(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inValue)
 		return nil
 	case nullableTypeFloat64:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableFloat64(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableFloat64(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inValue)
 		return nil
 	case nullableTypeBool:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableBool(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableBool(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inValue)
 		return nil
 	case nullableTypeInterface:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInterface(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInterface(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, wrapErr("InAny", errPrefix))
 		return nil
 	case nullableTypeTimeMicrosUnix:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableTimeMicrosUnix(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableTimeMicrosUnix(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inValue)
 		return nil
 	case nullableTypeHTTPHeader:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableHTTPHeader(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableHTTPHeader(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, wrapErr("InAny", errPrefix))
 		return nil
 	}
 
 	switch t := f.Type().Underlying().(type) {
 	case *types.Struct:
 		if _, ok := g.customStruct(f.Type()); ok {
-			fmt.Fprintf(w, "\t\t\tif err := %s.DecodeJSON(s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+			fmt.Fprintf(w, "\t\t\tif err := %s.DecodeJSON(s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inValue)
 			return nil
 		}
 		return fmt.Errorf("unhandled struct type %s", f.Type())
 	case *types.Slice:
+		// Errors in a slice are additionally prefixed with the slice type.
+		inSlice := func(elem string) string {
+			return wrapErr("InSlice", errPrefix+"[]"+elem+": ")
+		}
 		if basic, ok := t.Elem().Underlying().(*types.Basic); ok {
 			switch basic.Kind() {
 			case types.String:
@@ -269,41 +298,42 @@ func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 				if noCache {
 					method = "ReadStringSliceUncached"
 				}
-				fmt.Fprintf(w, "\t\t\tif err := s.%s(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", method, sel)
+				fmt.Fprintf(w, "\t\t\tif err := s.%s(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", method, sel, inSlice("string"))
 				return nil
 			case types.Float64:
-				fmt.Fprintf(w, "\t\t\tif err := s.ReadFloat64Slice(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+				fmt.Fprintf(w, "\t\t\tif err := s.ReadFloat64Slice(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inSlice("float64"))
 				return nil
 			case types.Uint64:
-				fmt.Fprintf(w, "\t\t\tif err := s.ReadUint64Slice(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+				fmt.Fprintf(w, "\t\t\tif err := s.ReadUint64Slice(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, inSlice("uint64"))
 				return nil
 			}
 		}
 		if child, ok := g.customStruct(t.Elem()); ok {
+			wrap := inSlice(g.parsed.pkgName + "." + child.name)
 			fmt.Fprintf(w, `			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return %[3]s
 			}
 			if !elemMore {
-				%s = nil
+				%[1]s = nil
 			} else {
-				if cap(%s) == 0 {
-					%s = make([]%s, 0, 8)
+				if cap(%[1]s) == 0 {
+					%[1]s = make([]%[2]s, 0, 8)
 				} else {
-					%s = %s[:0]
+					%[1]s = %[1]s[:0]
 				}
 				for elemMore {
-					%s = append(%s, %s{})
-					if err := %s[len(%s)-1].DecodeJSON(s); err != nil {
-						return err
+					%[1]s = append(%[1]s, %[2]s{})
+					if err := %[1]s[len(%[1]s)-1].DecodeJSON(s); err != nil {
+						return %[3]s
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return %[3]s
 					}
 				}
 			}
-`, sel, sel, sel, child.name, sel, sel, sel, sel, child.name, sel, sel)
+`, sel, child.name, wrap)
 			return nil
 		}
 		return fmt.Errorf("unhandled slice element type %s", t.Elem())
@@ -313,33 +343,33 @@ func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 			return fmt.Errorf("unhandled map key type %s", t.Key())
 		}
 		if types.IsInterface(t.Elem()) {
-			fmt.Fprintf(w, "\t\t\tif err := s.ReadMapStringAny(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+			fmt.Fprintf(w, "\t\t\tif err := s.ReadMapStringAny(&%s); err != nil {\n\t\t\t\treturn %s\n\t\t\t}\n", sel, wrapErr("InMap", errPrefix))
 			return nil
 		}
 		if child, ok := g.customStruct(t.Elem()); ok {
 			fmt.Fprintf(w, `			mapMore, err := s.ReadObjectStart()
 			if err != nil {
-				return err
+				return %[3]s
 			}
-			if mapMore && %s == nil {
-				%s = make(map[string]%s)
+			if mapMore && %[1]s == nil {
+				%[1]s = make(map[string]%[2]s)
 			}
 			for mapMore {
 				mk, err := s.ReadKeyString()
 				if err != nil {
-					return err
+					return %[3]s
 				}
-				var mv %s
+				var mv %[2]s
 				if err := mv.DecodeJSON(s); err != nil {
-					return err
+					return %[3]s
 				}
-				%s[mk] = mv
+				%[1]s[mk] = mv
 				mapMore, err = s.ReadObjectMore()
 				if err != nil {
-					return err
+					return %[3]s
 				}
 			}
-`, sel, sel, child.name, child.name, sel)
+`, sel, child.name, wrapErr("InMap", errPrefix))
 			return nil
 		}
 		return fmt.Errorf("unhandled map value type %s", t.Elem())

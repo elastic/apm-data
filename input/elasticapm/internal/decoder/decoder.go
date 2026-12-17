@@ -18,19 +18,10 @@
 package decoder
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
-
-	jsoniter "github.com/json-iterator/go"
 )
-
-// TODO(simitt): look into config options for performance tuning
-// ConfigCompatibleWithStandardLibrary + UseNumber
-var json = jsoniter.Config{
-	EscapeHTML:             true,
-	SortMapKeys:            true,
-	ValidateJsonRawMessage: true,
-	UseNumber:              true,
-}.Froze()
 
 type Decoder interface {
 	Decode(v interface{}) error
@@ -52,9 +43,9 @@ type BytesDecoder interface {
 	// StringCache returns a per-decoder StringCache for interning and batching
 	// decoded JSON strings, or nil if caching is disabled.
 	StringCache() *StringCache
-	// FallbackDecodeError re-decodes line into v using jsoniter to produce a
-	// consistent error message when zero-reflection decoding fails.
-	FallbackDecodeError(line []byte, v any, decErr error) error
+	// DecodeError returns the error to report when decoding the bytes
+	// returned by NextJSONBytes failed with err.
+	DecodeError(err error) error
 }
 
 type jsonDecoderState struct {
@@ -63,38 +54,45 @@ type jsonDecoderState struct {
 	loaded bool
 }
 
+// JSONDecoder decodes the JSON value held by an io.Reader.
 type JSONDecoder struct {
-	*jsoniter.Decoder
 	reader io.Reader
 	state  *jsonDecoderState
 }
 
-// NewJSONDecoder returns a *json.Decoder where numbers are unmarshaled
-// as a Number instead of a float64 into an interface{}
+// NewJSONDecoder returns a JSONDecoder reading from r. Numbers are decoded
+// as a json.Number instead of a float64 into an interface{}.
 func NewJSONDecoder(r io.Reader) JSONDecoder {
-	d := json.NewDecoder(r)
 	return JSONDecoder{
-		Decoder: d,
-		reader:  r,
-		state:   &jsonDecoderState{},
+		reader: r,
+		state:  &jsonDecoderState{},
 	}
 }
 
 // Decode decodes the next JSON value into v, using zero-reflection decoding
-// when v implements JSONDecodable.
+// when v implements JSONDecodable and encoding/json otherwise.
 func (d JSONDecoder) Decode(v interface{}) error {
-	if jd, ok := v.(JSONDecodable); ok {
-		line, streamErr, hasData := d.NextJSONBytes()
-		if !hasData {
-			return streamErr
-		}
-		s := NewScannerWithCache(line, d.StringCache())
-		if err := jd.DecodeJSON(&s); err != nil {
-			return d.FallbackDecodeError(line, v, err)
-		}
+	line, streamErr, hasData := d.NextJSONBytes()
+	if !hasData {
 		return streamErr
 	}
-	return d.Decoder.Decode(v)
+	if err := decodeJSON(line, v, d.StringCache()); err != nil {
+		return d.DecodeError(err)
+	}
+	return streamErr
+}
+
+// decodeJSON decodes the JSON value at the start of data into v, using
+// zero-reflection decoding when v implements JSONDecodable and encoding/json
+// otherwise. Any data following the value is ignored.
+func decodeJSON(data []byte, v interface{}, cache *StringCache) error {
+	if jd, ok := v.(JSONDecodable); ok {
+		s := NewScannerWithCache(data, cache)
+		return s.WrapError(jd.DecodeJSON(&s), InValue, "")
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	return dec.Decode(v)
 }
 
 // StringCache implements BytesDecoder for JSONDecoder.
@@ -123,13 +121,7 @@ func (d JSONDecoder) NextJSONBytes() ([]byte, error, bool) {
 	return line, nil, true
 }
 
-// FallbackDecodeError implements BytesDecoder for JSONDecoder.
-func (d JSONDecoder) FallbackDecodeError(line []byte, v any, decErr error) error {
-	iter := json.BorrowIterator(line)
-	defer json.ReturnIterator(iter)
-	iter.ReadVal(v)
-	if iter.Error != nil && iter.Error != io.EOF {
-		return iter.Error
-	}
-	return decErr
+// DecodeError implements BytesDecoder for JSONDecoder.
+func (d JSONDecoder) DecodeError(err error) error {
+	return err
 }

@@ -63,19 +63,8 @@ func (dec *NDJSONStreamDecoder) Decode(v interface{}) error {
 		return dec.latestError
 	}
 
-	if jd, ok := v.(JSONDecodable); ok {
-		s := NewScannerWithCache(dec.latestLine, &dec.stringCache)
-		if err := jd.DecodeJSON(&s); err != nil {
-			return dec.FallbackDecodeError(dec.latestLine, v, err)
-		}
-		return dec.latestError
-	}
-
-	iter := json.BorrowIterator(dec.latestLine)
-	defer json.ReturnIterator(iter)
-	iter.ReadVal(v)
-	if iter.Error != nil && iter.Error != io.EOF {
-		return JSONDecodeError("data read error: " + iter.Error.Error())
+	if err := decodeJSON(dec.latestLine, v, &dec.stringCache); err != nil {
+		return dec.DecodeError(err)
 	}
 	return dec.latestError // this might be io.EOF
 }
@@ -100,15 +89,9 @@ func (dec *NDJSONStreamDecoder) StringCache() *StringCache {
 	return &dec.stringCache
 }
 
-// FallbackDecodeError implements BytesDecoder for NDJSONStreamDecoder.
-func (dec *NDJSONStreamDecoder) FallbackDecodeError(line []byte, v any, decErr error) error {
-	iter := json.BorrowIterator(line)
-	defer json.ReturnIterator(iter)
-	iter.ReadVal(v)
-	if iter.Error != nil && iter.Error != io.EOF {
-		return JSONDecodeError("data read error: " + iter.Error.Error())
-	}
-	return JSONDecodeError("data read error: " + decErr.Error())
+// DecodeError implements BytesDecoder for NDJSONStreamDecoder.
+func (dec *NDJSONStreamDecoder) DecodeError(err error) error {
+	return JSONDecodeError("data read error: " + err.Error())
 }
 
 // ReadAhead reads the next NDJSON line, buffering it for a subsequent call to Decode.
