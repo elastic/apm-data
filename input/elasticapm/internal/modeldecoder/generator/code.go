@@ -87,23 +87,42 @@ import (
 	"fmt"
 	"encoding/json"
 	"encoding/json/jsontext"
-	"regexp"
+`[1:], g.parsed.pkgName)
+	patterns := sortKeys(g.parsed.patternVariables)
+	matchers := make([]string, len(patterns))
+	var needsRegexp bool
+	for i, name := range patterns {
+		matcher, ok := asciiClassMatcher(g.parsed.patternVariables[name])
+		if !ok {
+			needsRegexp = true
+			matcher = fmt.Sprintf("return %sRegexp.MatchString(s)", name)
+		}
+		matchers[i] = matcher
+	}
+	if needsRegexp {
+		fmt.Fprintln(&g.buf, `"regexp"`)
+	}
+	fmt.Fprint(&g.buf, `
 	"strings"
 	"unicode/utf8"
 
 	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
-
-var (
-`[1:], g.parsed.pkgName)
-	for _, name := range sortKeys(g.parsed.patternVariables) {
-		fmt.Fprintf(&g.buf, `
-%sRegexp = regexp.MustCompile(%s)
-`[1:], name, name)
-	}
-	fmt.Fprint(&g.buf, `
-)
 `[1:])
+	for i, name := range patterns {
+		if strings.Contains(matchers[i], "Regexp.") {
+			fmt.Fprintf(&g.buf, "\nvar %[1]sRegexp = regexp.MustCompile(%[1]s)\n", name)
+		}
+		fmt.Fprintf(&g.buf, `
+// match%[1]s returns true if s matches the pattern
+// %[1]s, which is %[3]s
+func match%[1]s(s string) bool {
+	%[2]s
+}
+
+var _ = %[1]s
+`, name, matchers[i], g.parsed.patternVariables[name])
+	}
 
 	// run generator code
 	for _, rootObj := range g.rootObjs {
@@ -351,4 +370,62 @@ func sortKeys(input map[string]string) []string {
 	}
 	keys.Sort()
 	return keys
+}
+
+// asciiClassMatcher returns the body of a function reporting whether the
+// string s matches pattern, without using the regexp package. It supports
+// patterns of the form `^[...]+$` and `^[^...]*$`, where the character class
+// holds ASCII literals and ranges only, which are matched byte by byte.
+// This is equivalent to matching runes, as every byte of a multi-byte
+// UTF-8 sequence is outside of the ASCII range.
+func asciiClassMatcher(pattern string) (string, bool) {
+	var negated bool
+	var class string
+	switch {
+	case strings.HasPrefix(pattern, "^[^") && strings.HasSuffix(pattern, "]*$"):
+		negated = true
+		class = pattern[len("^[^") : len(pattern)-len("]*$")]
+	case strings.HasPrefix(pattern, "^[") && strings.HasSuffix(pattern, "]+$"):
+		class = pattern[len("^[") : len(pattern)-len("]+$")]
+	default:
+		return "", false
+	}
+	if class == "" {
+		return "", false
+	}
+	var conds []string
+	for i := 0; i < len(class); i++ {
+		c := class[i]
+		if c >= 0x80 || strings.IndexByte(`\[]^`, c) >= 0 {
+			// not a plain ASCII literal
+			return "", false
+		}
+		if i+2 < len(class) && class[i+1] == '-' {
+			hi := class[i+2]
+			if hi >= 0x80 || hi < c || strings.IndexByte(`\[]^`, hi) >= 0 {
+				return "", false
+			}
+			conds = append(conds, fmt.Sprintf("(c >= %q && c <= %q)", c, hi))
+			i += 2
+			continue
+		}
+		conds = append(conds, fmt.Sprintf("c == %q", c))
+	}
+	if negated {
+		// matches the empty string
+		return fmt.Sprintf(`
+for i := 0; i < len(s); i++ {
+	if c := s[i]; %s {
+		return false
+	}
+}
+return true`[1:], strings.Join(conds, " || ")), true
+	}
+	return fmt.Sprintf(`
+for i := 0; i < len(s); i++ {
+	if c := s[i]; !(%s) {
+		return false
+	}
+}
+return s != ""`[1:], strings.Join(conds, " || ")), true
 }

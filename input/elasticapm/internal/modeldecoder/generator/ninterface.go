@@ -94,10 +94,10 @@ case %s:
 `[1:], typ)
 			if maxLengthRule != (validationRule{}) {
 				fmt.Fprintf(w, `
-if utf8.RuneCountInString(t) %s %s{
+if %s{
 	return fmt.Errorf("'%s': validation rule '%s(%s)' violated")
 }
-`[1:], ruleMinMaxOperator(maxLengthRule.name), maxLengthRule.value, jsonName(f), maxLengthRule.name, maxLengthRule.value)
+`[1:], runeLengthViolationExpr("t", maxLengthRule.name, maxLengthRule.value), jsonName(f), maxLengthRule.name, maxLengthRule.value)
 			}
 			if targetTypeRule.value == "int" {
 				fmt.Fprintf(w, `

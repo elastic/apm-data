@@ -23,7 +23,6 @@ import (
 	"io"
 	"net/http"
 	"net/textproto"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -51,13 +50,6 @@ var metricTypeText = map[string]modelpb.MetricType{
 	"histogram": modelpb.MetricType_METRIC_TYPE_HISTOGRAM,
 	"summary":   modelpb.MetricType_METRIC_TYPE_SUMMARY,
 }
-
-var (
-	// reForServiceTargetExpr regex will capture service target type and name
-	// Service target type comprises of only lowercase alphabets
-	// Service target name comprises of all word characters
-	reForServiceTargetExpr = regexp.MustCompile(`^([a-z0-9]+)(?:/(\w+))?$`)
-)
 
 // DecodeMetadata decodes metadata from d, updating out.
 //
@@ -1824,15 +1816,29 @@ func mapSpanLinks(from []spanLink, out []*modelpb.SpanLink) {
 	}
 }
 
+// targetFromDestinationResource returns the service target for a destination
+// service resource. A resource of the form `type` or `type/name`, where type
+// comprises of lowercase alphanumeric characters and name of word characters,
+// that is matching `^([a-z0-9]+)(?:/(\w+))?$`, is split into type and name.
+// Any other resource is used as the name.
 func targetFromDestinationResource(res string) *modelpb.ServiceTarget {
-	target := modelpb.ServiceTarget{}
-	submatch := reForServiceTargetExpr.FindStringSubmatch(res)
-	switch len(submatch) {
-	case 3:
-		target.Type = submatch[1]
-		target.Name = submatch[2]
-	default:
-		target.Name = res
+	i := 0
+	for i < len(res) && (res[i] >= 'a' && res[i] <= 'z' || res[i] >= '0' && res[i] <= '9') {
+		i++
 	}
-	return &target
+	if i == 0 {
+		return &modelpb.ServiceTarget{Name: res}
+	}
+	if i == len(res) {
+		return &modelpb.ServiceTarget{Type: res}
+	}
+	if res[i] != '/' || i+1 == len(res) {
+		return &modelpb.ServiceTarget{Name: res}
+	}
+	for _, c := range []byte(res[i+1:]) {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return &modelpb.ServiceTarget{Name: res}
+		}
+	}
+	return &modelpb.ServiceTarget{Type: res[:i], Name: res[i+1:]}
 }

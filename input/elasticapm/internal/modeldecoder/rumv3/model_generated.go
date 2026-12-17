@@ -23,16 +23,24 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
-var (
-	patternAlphaNumericExtRegexp = regexp.MustCompile(patternAlphaNumericExt)
-)
+// matchpatternAlphaNumericExt returns true if s matches the pattern
+// patternAlphaNumericExt, which is ^[a-zA-Z0-9 _-]+$
+func matchpatternAlphaNumericExt(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+var _ = patternAlphaNumericExt
 
 func (val *metadataRoot) IsSet() bool {
 	return val.Metadata.IsSet()
@@ -95,7 +103,7 @@ func (val *metadata) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'l': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -186,7 +194,7 @@ func (val *metadataService) validate() error {
 	if !val.Agent.IsSet() {
 		return fmt.Errorf("'a' required")
 	}
-	if val.Environment.IsSet() && utf8.RuneCountInString(val.Environment.Val) > 1024 {
+	if val.Environment.IsSet() && len(val.Environment.Val) > 1024 && utf8.RuneCountInString(val.Environment.Val) > 1024 {
 		return fmt.Errorf("'en': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Framework.IsSet() {
@@ -199,13 +207,13 @@ func (val *metadataService) validate() error {
 			return fmt.Errorf("la: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) < 1 {
+	if val.Name.IsSet() && len(val.Name.Val) == 0 {
 		return fmt.Errorf("'n': validation rule 'minLength(1)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'n': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	if !val.Name.IsSet() {
@@ -216,7 +224,7 @@ func (val *metadataService) validate() error {
 			return fmt.Errorf("ru: %w", err)
 		}
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -284,16 +292,16 @@ func (val *metadataServiceAgent) IsSet() bool {
 }
 
 func (val *metadataServiceAgent) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) < 1 {
+	if val.Name.IsSet() && len(val.Name.Val) == 0 {
 		return fmt.Errorf("'n': validation rule 'minLength(1)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'n' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Version.IsSet() {
@@ -342,10 +350,10 @@ func (val *metadataServiceFramework) IsSet() bool {
 }
 
 func (val *metadataServiceFramework) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -391,13 +399,13 @@ func (val *metadataServiceLanguage) IsSet() bool {
 }
 
 func (val *metadataServiceLanguage) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'n' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -443,13 +451,13 @@ func (val *metadataServiceRuntime) IsSet() bool {
 }
 
 func (val *metadataServiceRuntime) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'n' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Version.IsSet() {
@@ -498,12 +506,12 @@ func (val *user) IsSet() bool {
 }
 
 func (val *user) validate() error {
-	if val.Domain.IsSet() && utf8.RuneCountInString(val.Domain.Val) > 1024 {
+	if val.Domain.IsSet() && len(val.Domain.Val) > 1024 && utf8.RuneCountInString(val.Domain.Val) > 1024 {
 		return fmt.Errorf("'ud': validation rule 'maxLength(1024)' violated")
 	}
 	switch t := val.ID.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 		}
 	case int:
@@ -515,10 +523,10 @@ func (val *user) validate() error {
 	default:
 		return fmt.Errorf("'id': validation rule 'inputTypes(string;int)' violated ")
 	}
-	if val.Email.IsSet() && utf8.RuneCountInString(val.Email.Val) > 1024 {
+	if val.Email.IsSet() && len(val.Email.Val) > 1024 && utf8.RuneCountInString(val.Email.Val) > 1024 {
 		return fmt.Errorf("'em': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'un': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -617,7 +625,7 @@ func (val *networkConnection) IsSet() bool {
 }
 
 func (val *networkConnection) validate() error {
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -721,16 +729,16 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("log: %w", err)
 		}
 	}
-	if val.Culprit.IsSet() && utf8.RuneCountInString(val.Culprit.Val) > 1024 {
+	if val.Culprit.IsSet() && len(val.Culprit.Val) > 1024 && utf8.RuneCountInString(val.Culprit.Val) > 1024 {
 		return fmt.Errorf("'cl': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'pid': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ParentID.IsSet() {
@@ -741,7 +749,7 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("'pid' required when 'tid' is set")
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'tid': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
@@ -752,7 +760,7 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("'tid' required when 'pid' is set")
 		}
 	}
-	if val.TransactionID.IsSet() && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
+	if val.TransactionID.IsSet() && len(val.TransactionID.Val) > 1024 && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
 		return fmt.Errorf("'xid': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Exception.IsSet() {
@@ -841,16 +849,16 @@ func (val *errorLog) IsSet() bool {
 }
 
 func (val *errorLog) validate() error {
-	if val.Level.IsSet() && utf8.RuneCountInString(val.Level.Val) > 1024 {
+	if val.Level.IsSet() && len(val.Level.Val) > 1024 && utf8.RuneCountInString(val.Level.Val) > 1024 {
 		return fmt.Errorf("'lv': validation rule 'maxLength(1024)' violated")
 	}
-	if val.LoggerName.IsSet() && utf8.RuneCountInString(val.LoggerName.Val) > 1024 {
+	if val.LoggerName.IsSet() && len(val.LoggerName.Val) > 1024 && utf8.RuneCountInString(val.LoggerName.Val) > 1024 {
 		return fmt.Errorf("'ln': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Message.IsSet() {
 		return fmt.Errorf("'mg' required")
 	}
-	if val.ParamMessage.IsSet() && utf8.RuneCountInString(val.ParamMessage.Val) > 1024 {
+	if val.ParamMessage.IsSet() && len(val.ParamMessage.Val) > 1024 && utf8.RuneCountInString(val.ParamMessage.Val) > 1024 {
 		return fmt.Errorf("'pmg': validation rule 'maxLength(1024)' violated")
 	}
 	for _, elem := range val.Stacktrace {
@@ -992,7 +1000,7 @@ func (val *errorException) validate() error {
 	}
 	switch t := val.Code.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'cd': validation rule 'maxLength(1024)' violated")
 		}
 	case int:
@@ -1012,7 +1020,7 @@ func (val *errorException) validate() error {
 			return fmt.Errorf("ca: %w", err)
 		}
 	}
-	if val.Module.IsSet() && utf8.RuneCountInString(val.Module.Val) > 1024 {
+	if val.Module.IsSet() && len(val.Module.Val) > 1024 && utf8.RuneCountInString(val.Module.Val) > 1024 {
 		return fmt.Errorf("'mo': validation rule 'maxLength(1024)' violated")
 	}
 	for _, elem := range val.Stacktrace {
@@ -1023,7 +1031,7 @@ func (val *errorException) validate() error {
 			return fmt.Errorf("st: %w", err)
 		}
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1111,10 +1119,10 @@ func (val *errorTransactionRef) IsSet() bool {
 }
 
 func (val *errorTransactionRef) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1166,7 +1174,7 @@ func (val *context) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'g': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -1273,7 +1281,7 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("a: %w", err)
 		}
 	}
-	if val.Environment.IsSet() && utf8.RuneCountInString(val.Environment.Val) > 1024 {
+	if val.Environment.IsSet() && len(val.Environment.Val) > 1024 && utf8.RuneCountInString(val.Environment.Val) > 1024 {
 		return fmt.Errorf("'en': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Framework.IsSet() {
@@ -1286,10 +1294,10 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("la: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'n': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	if val.Runtime.IsSet() {
@@ -1297,7 +1305,7 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("ru: %w", err)
 		}
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1365,10 +1373,10 @@ func (val *contextServiceAgent) IsSet() bool {
 }
 
 func (val *contextServiceAgent) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1414,10 +1422,10 @@ func (val *contextServiceFramework) IsSet() bool {
 }
 
 func (val *contextServiceFramework) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1463,10 +1471,10 @@ func (val *contextServiceLanguage) IsSet() bool {
 }
 
 func (val *contextServiceLanguage) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1512,10 +1520,10 @@ func (val *contextServiceRuntime) IsSet() bool {
 }
 
 func (val *contextServiceRuntime) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1561,10 +1569,10 @@ func (val *contextRequest) IsSet() bool {
 }
 
 func (val *contextRequest) validate() error {
-	if val.HTTPVersion.IsSet() && utf8.RuneCountInString(val.HTTPVersion.Val) > 1024 {
+	if val.HTTPVersion.IsSet() && len(val.HTTPVersion.Val) > 1024 && utf8.RuneCountInString(val.HTTPVersion.Val) > 1024 {
 		return fmt.Errorf("'hve': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Method.IsSet() && utf8.RuneCountInString(val.Method.Val) > 1024 {
+	if val.Method.IsSet() && len(val.Method.Val) > 1024 && utf8.RuneCountInString(val.Method.Val) > 1024 {
 		return fmt.Errorf("'mt': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Method.IsSet() {
@@ -1766,13 +1774,13 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("k: %w", err)
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'tid': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
 		return fmt.Errorf("'tid' required")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Type.IsSet() {
@@ -1794,16 +1802,16 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("me: %w", err)
 		}
 	}
-	if val.Result.IsSet() && utf8.RuneCountInString(val.Result.Val) > 1024 {
+	if val.Result.IsSet() && len(val.Result.Val) > 1024 && utf8.RuneCountInString(val.Result.Val) > 1024 {
 		return fmt.Errorf("'rt': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Outcome.Val != "" {
@@ -1818,7 +1826,7 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("'o': validation rule 'enum(enumOutcome)' violated")
 		}
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'pid': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Session.IsSet() {
@@ -1992,7 +2000,7 @@ func (val *span) IsSet() bool {
 }
 
 func (val *span) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
@@ -2006,19 +2014,19 @@ func (val *span) validate() error {
 			return fmt.Errorf("st: %w", err)
 		}
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Type.IsSet() {
 		return fmt.Errorf("'t' required")
 	}
-	if val.Subtype.IsSet() && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
+	if val.Subtype.IsSet() && len(val.Subtype.Val) > 1024 && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
 		return fmt.Errorf("'su': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Action.IsSet() && utf8.RuneCountInString(val.Action.Val) > 1024 {
+	if val.Action.IsSet() && len(val.Action.Val) > 1024 && utf8.RuneCountInString(val.Action.Val) > 1024 {
 		return fmt.Errorf("'ac': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
@@ -2137,7 +2145,7 @@ func (val *spanContext) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'g': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -2222,10 +2230,10 @@ func (val *spanContextService) validate() error {
 			return fmt.Errorf("a: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'n': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	return nil
@@ -2279,7 +2287,7 @@ func (val *spanContextDestination) validate() error {
 			return fmt.Errorf("se: %w", err)
 		}
 	}
-	if val.Address.IsSet() && utf8.RuneCountInString(val.Address.Val) > 1024 {
+	if val.Address.IsSet() && len(val.Address.Val) > 1024 && utf8.RuneCountInString(val.Address.Val) > 1024 {
 		return fmt.Errorf("'ad': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2330,16 +2338,16 @@ func (val *spanContextDestinationService) IsSet() bool {
 }
 
 func (val *spanContextDestinationService) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Resource.IsSet() && utf8.RuneCountInString(val.Resource.Val) > 1024 {
+	if val.Resource.IsSet() && len(val.Resource.Val) > 1024 && utf8.RuneCountInString(val.Resource.Val) > 1024 {
 		return fmt.Errorf("'rc': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Resource.IsSet() {
 		return fmt.Errorf("'rc' required")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2387,7 +2395,7 @@ func (val *spanContextHTTP) IsSet() bool {
 }
 
 func (val *spanContextHTTP) validate() error {
-	if val.Method.IsSet() && utf8.RuneCountInString(val.Method.Val) > 1024 {
+	if val.Method.IsSet() && len(val.Method.Val) > 1024 && utf8.RuneCountInString(val.Method.Val) > 1024 {
 		return fmt.Errorf("'mt': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Response.IsSet() {
@@ -2552,10 +2560,10 @@ func (val *metricsetSpanRef) IsSet() bool {
 }
 
 func (val *metricsetSpanRef) validate() error {
-	if val.Subtype.IsSet() && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
+	if val.Subtype.IsSet() && len(val.Subtype.Val) > 1024 && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
 		return fmt.Errorf("'su': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
