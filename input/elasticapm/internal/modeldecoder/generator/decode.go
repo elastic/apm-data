@@ -246,7 +246,11 @@ func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 			if !elemMore {
 				%s = nil
 			} else {
-				%s = %s[:0]
+				if cap(%s) == 0 {
+					%s = make([]%s, 0, 8)
+				} else {
+					%s = %s[:0]
+				}
 				for elemMore {
 					%s = append(%s, %s{})
 					if err := %s[len(%s)-1].DecodeJSON(s); err != nil {
@@ -258,7 +262,7 @@ func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 					}
 				}
 			}
-`, sel, sel, sel, sel, sel, child.name, sel, sel)
+`, sel, sel, sel, child.name, sel, sel, sel, sel, child.name, sel, sel)
 			return nil
 		}
 		return fmt.Errorf("unhandled slice element type %s", t.Elem())

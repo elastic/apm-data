@@ -39,6 +39,7 @@ type NDJSONStreamDecoder struct {
 	lineReader       *LineReader
 	latestLine       []byte
 	latestLineReader bytes.Reader
+	stringCache      StringCache
 	isEOF            bool
 }
 
@@ -48,6 +49,7 @@ func (dec *NDJSONStreamDecoder) Reset(r io.Reader) {
 	dec.lineReader.Reset(dec.bufioReader)
 	dec.isEOF = false
 	dec.latestLine = nil
+	dec.stringCache.Reset()
 	dec.resetLatestLineReader()
 }
 
@@ -62,7 +64,7 @@ func (dec *NDJSONStreamDecoder) Decode(v interface{}) error {
 	}
 
 	if jd, ok := v.(JSONDecodable); ok {
-		s := NewScanner(dec.latestLine)
+		s := NewScannerWithCache(dec.latestLine, &dec.stringCache)
 		if err := jd.DecodeJSON(&s); err != nil {
 			return dec.FallbackDecodeError(dec.latestLine, v, err)
 		}
@@ -91,6 +93,11 @@ func (dec *NDJSONStreamDecoder) NextJSONBytes() ([]byte, error, bool) {
 		return nil, streamErr, false
 	}
 	return line, streamErr, true
+}
+
+// StringCache implements BytesDecoder for NDJSONStreamDecoder.
+func (dec *NDJSONStreamDecoder) StringCache() *StringCache {
+	return &dec.stringCache
 }
 
 // FallbackDecodeError implements BytesDecoder for NDJSONStreamDecoder.
