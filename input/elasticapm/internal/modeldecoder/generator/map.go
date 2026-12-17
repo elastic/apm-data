@@ -140,7 +140,7 @@ if len(val.%s) == 0{
 
 func mapRulePatternKeys(w io.Writer, f structField, rule validationRule) {
 	fmt.Fprintf(w, `
-if k != "" && !%sRegexp.MatchString(k){
+if k != "" && !match%s(k){
 		return fmt.Errorf("'%s': validation rule '%s(%s)' violated")
 }
 `[1:], rule.value, jsonName(f), rule.name, rule.value)
@@ -148,10 +148,10 @@ if k != "" && !%sRegexp.MatchString(k){
 
 func mapRuleMaxVals(w io.Writer, f structField, rule validationRule) {
 	fmt.Fprintf(w, `
-if utf8.RuneCountInString(t) > %s{
+if %s{
 	return fmt.Errorf("'%s': validation rule '%s(%s)' violated")
 }
-`[1:], rule.value, jsonName(f), rule.name, rule.value)
+`[1:], runeLengthViolationExpr("t", rule.name, rule.value), jsonName(f), rule.name, rule.value)
 }
 
 func generateJSONPropertyMap(info *fieldInfo, parent *property, child *property, nested *property) error {
