@@ -119,7 +119,7 @@ type trigger struct {
 	// The trigger type.
 	Type nullable.String `json:"type"`
 	// The id of the origin trigger request.
-	RequestID nullable.String `json:"request_id"`
+	RequestID nullable.String `json:"request_id" decode:"nocache"`
 }
 
 type contextCloud struct {
@@ -356,7 +356,7 @@ type errorEvent struct {
 	// of this event.
 	Culprit nullable.String `json:"culprit" validate:"maxLength=1024"`
 	// ID holds the hex encoded 128 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" decode:"nocache"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
 	ParentID nullable.String `json:"parent_id" validate:"requiredIfAny=transaction_id;trace_id,maxLength=1024"`
@@ -719,7 +719,7 @@ type span struct {
 	// OTel contains unmapped OpenTelemetry attributes.
 	OTel otel `json:"otel"`
 	// ID holds the hex encoded 64 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" decode:"nocache"`
 	// TraceID holds the hex encoded 128 random bits ID of the correlated trace.
 	TraceID nullable.String `json:"trace_id" validate:"required,maxLength=1024"`
 	// Action holds the specific kind of event within the sub-type represented
@@ -732,7 +732,7 @@ type span struct {
 	// the span. It can be used for calculating error rates for outgoing requests.
 	Outcome nullable.String `json:"outcome" validate:"enum=enumOutcome"`
 	// ChildIDs holds a list of successor transactions and/or spans.
-	ChildIDs []string `json:"child_ids" validate:"maxLength=1024"`
+	ChildIDs []string `json:"child_ids" validate:"maxLength=1024" decode:"nocache"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
 	ParentID nullable.String `json:"parent_id" validate:"required,maxLength=1024"`
@@ -920,10 +920,10 @@ type transaction struct {
 	// TraceID holds the hex encoded 128 random bits ID of the correlated trace.
 	TraceID nullable.String `json:"trace_id" validate:"required,maxLength=1024"`
 	// ID holds the hex encoded 64 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" decode:"nocache"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
-	ParentID nullable.String `json:"parent_id" validate:"maxLength=1024"`
+	ParentID nullable.String `json:"parent_id" validate:"maxLength=1024" decode:"nocache"`
 	// Name is the generic designation of a transaction in the scope of a
 	// single service, eg: 'GET /users/:id'.
 	Name nullable.String `json:"name" validate:"maxLength=1024"`
@@ -985,7 +985,7 @@ type log struct {
 	// TransactionID holds the ID of the correlated transaction.
 	TransactionID nullable.String `json:"transaction.id" validate:"maxLength=1024"`
 	// SpanID holds the ID of the correlated span.
-	SpanID nullable.String `json:"span.id" validate:"maxLength=1024"`
+	SpanID nullable.String `json:"span.id" validate:"maxLength=1024" decode:"nocache"`
 	// Message logged as part of the log. In case a parameterized message is
 	// captured, Message should contain the same information, but with any placeholders
 	// being replaced.
@@ -1227,7 +1227,7 @@ type transactionDroppedSpansDurationSum struct {
 
 type spanLink struct {
 	// SpanID holds the ID of the linked span.
-	SpanID nullable.String `json:"span_id" validate:"required,maxLength=1024"`
+	SpanID nullable.String `json:"span_id" validate:"required,maxLength=1024" decode:"nocache"`
 
 	// TraceID holds the ID of the linked span's trace.
 	TraceID nullable.String `json:"trace_id" validate:"required,maxLength=1024"`

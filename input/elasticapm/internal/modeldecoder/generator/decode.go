@@ -186,13 +186,50 @@ func (g *CodeGenerator) collectDecodeFields(structTyp structType) []decodeField 
 	return out
 }
 
+func parseDecodeNoCache(f structField) (bool, error) {
+	tag, ok := f.tag.Lookup("decode")
+	if !ok || tag == "" {
+		return false, nil
+	}
+	var noCache bool
+	for _, opt := range strings.Split(tag, ",") {
+		switch opt {
+		case "nocache":
+			noCache = true
+		default:
+			return false, fmt.Errorf("unknown decode tag option %q", opt)
+		}
+	}
+	return noCache, nil
+}
+
+func isStringSlice(t types.Type) bool {
+	s, ok := t.Underlying().(*types.Slice)
+	if !ok {
+		return false
+	}
+	b, ok := s.Elem().Underlying().(*types.Basic)
+	return ok && b.Kind() == types.String
+}
+
 func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 	f := df.field
 	sel := "val." + df.selector
+	noCache, err := parseDecodeNoCache(f)
+	if err != nil {
+		return err
+	}
+	if noCache && f.Type().String() != nullableTypeString && !isStringSlice(f.Type()) {
+		return fmt.Errorf("decode:\"nocache\" is only supported on nullable.String and []string fields")
+	}
 
 	switch f.Type().String() {
 	case nullableTypeString:
-		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableString(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+		method := "ReadNullableString"
+		if noCache {
+			method = "ReadNullableStringUncached"
+		}
+		fmt.Fprintf(w, "\t\t\tif err := s.%s(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", method, sel)
 		return nil
 	case nullableTypeInt:
 		fmt.Fprintf(w, "\t\t\tif err := s.ReadNullableInt(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
@@ -228,7 +265,11 @@ func (g *CodeGenerator) generateFieldDecode(w io.Writer, df decodeField) error {
 		if basic, ok := t.Elem().Underlying().(*types.Basic); ok {
 			switch basic.Kind() {
 			case types.String:
-				fmt.Fprintf(w, "\t\t\tif err := s.ReadStringSlice(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
+				method := "ReadStringSlice"
+				if noCache {
+					method = "ReadStringSliceUncached"
+				}
+				fmt.Fprintf(w, "\t\t\tif err := s.%s(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", method, sel)
 				return nil
 			case types.Float64:
 				fmt.Fprintf(w, "\t\t\tif err := s.ReadFloat64Slice(&%s); err != nil {\n\t\t\t\treturn err\n\t\t\t}\n", sel)
