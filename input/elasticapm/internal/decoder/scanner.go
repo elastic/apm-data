@@ -367,6 +367,17 @@ func (s *Scanner) readStringBytesNoSpace() ([]byte, error) {
 	}
 	pos++
 	start := pos
+	for pos+8 <= len(data) {
+		w := binary.LittleEndian.Uint64(data[pos:])
+		q := w ^ 0x2222222222222222
+		b := w ^ 0x5c5c5c5c5c5c5c5c
+		mask := (w | (w - 0x2020202020202020) | ((q - 0x0101010101010101) &^ q) | ((b - 0x0101010101010101) &^ b)) & 0x8080808080808080
+		if mask != 0 {
+			pos += bits.TrailingZeros64(mask) >> 3
+			break
+		}
+		pos += 8
+	}
 	for pos < len(data) && safeStringChar[data[pos]] {
 		pos++
 	}

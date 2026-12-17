@@ -23,7 +23,6 @@ import (
 	"io"
 	"net/http"
 	"net/textproto"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,13 +51,6 @@ var metricTypeText = map[string]modelpb.MetricType{
 	"histogram": modelpb.MetricType_METRIC_TYPE_HISTOGRAM,
 	"summary":   modelpb.MetricType_METRIC_TYPE_SUMMARY,
 }
-
-var (
-	// reForServiceTargetExpr regex will capture service target type and name
-	// Service target type comprises of only lowercase alphabets
-	// Service target name comprises of all word characters
-	reForServiceTargetExpr = regexp.MustCompile(`^([a-z0-9]+)(?:/(\w+))?$`)
-)
 
 // DecodeMetadata decodes metadata from d, updating out.
 //
@@ -2001,14 +1993,42 @@ func mapSpanLinks(from []spanLink, out []*modelpb.SpanLink) {
 }
 
 func targetFromDestinationResource(res string) *modelpb.ServiceTarget {
-	target := modelpb.ServiceTarget{}
-	submatch := reForServiceTargetExpr.FindStringSubmatch(res)
-	switch len(submatch) {
-	case 3:
-		target.Type = submatch[1]
-		target.Name = submatch[2]
-	default:
-		target.Name = res
+	if typ, name, ok := parseServiceTargetResource(res); ok {
+		return &modelpb.ServiceTarget{Type: typ, Name: name}
 	}
-	return &target
+	return &modelpb.ServiceTarget{Name: res}
+}
+
+// parseServiceTargetResource matches `^([a-z0-9]+)(?:/(\w+))?$`, where \w is
+// Go regexp's ASCII word class [0-9A-Za-z_].
+func parseServiceTargetResource(res string) (typ, name string, ok bool) {
+	if len(res) == 0 {
+		return "", "", false
+	}
+	i := 0
+	for i < len(res) {
+		c := res[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			i++
+			continue
+		}
+		break
+	}
+	if i == 0 {
+		return "", "", false
+	}
+	if i == len(res) {
+		return res, "", true
+	}
+	if res[i] != '/' || i+1 == len(res) {
+		return "", "", false
+	}
+	for j := i + 1; j < len(res); j++ {
+		c := res[j]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' {
+			continue
+		}
+		return "", "", false
+	}
+	return res[:i], res[i+1:], true
 }

@@ -341,5 +341,26 @@ func TestStringCacheAndSWARStrings(t *testing.T) {
 		s = NewScannerWithCache(bad, &cache)
 		_, err = s.ReadString()
 		assert.Error(t, err)
+
+		// Exercise readStringBytesNoSpace SWAR path via ReadKey.
+		sk := NewScanner([]byte(`"` + prefix + `":1`))
+		key, err := sk.ReadKey()
+		require.NoError(t, err)
+		assert.Equal(t, prefix, string(key))
+
+		sk = NewScanner([]byte(`"` + prefix + `\"k":1`))
+		key, err = sk.ReadKey()
+		require.NoError(t, err)
+		assert.Equal(t, prefix+`"k`, string(key))
+
+		sk = NewScanner([]byte(`"` + prefix + "é日本語" + `k":1`))
+		key, err = sk.ReadKey()
+		require.NoError(t, err)
+		assert.Equal(t, prefix+"é日本語k", string(key))
+
+		badKey := append(append([]byte(`"`+prefix), 0x07, 'k', '"', ':', '1'))
+		sk = NewScanner(badKey)
+		_, err = sk.ReadKey()
+		assert.Error(t, err)
 	}
 }

@@ -74,11 +74,11 @@ func sliceRuleMinMaxLength(w io.Writer, f structField, rule validationRule) erro
 		if basic.Kind() == types.String {
 			fmt.Fprintf(w, `
 for _, elem := range val.%s{
-	if utf8.RuneCountInString(elem) %s %s{
+	if %s{
 			return fmt.Errorf("'%s': validation rule '%s(%s)' violated")
 	}
 }
-`[1:], f.Name(), ruleMinMaxOperator(rule.name), rule.value, jsonName(f), rule.name, rule.value)
+`[1:], f.Name(), runeLengthViolationExpr("elem", rule.name, rule.value), jsonName(f), rule.name, rule.value)
 			return nil
 		}
 	}
