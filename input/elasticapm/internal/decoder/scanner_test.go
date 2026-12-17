@@ -358,7 +358,7 @@ func TestStringCacheAndSWARStrings(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, prefix+"é日本語k", string(key))
 
-		badKey := append(append([]byte(`"`+prefix), 0x07, 'k', '"', ':', '1'))
+		badKey := append([]byte(`"`+prefix), 0x07, 'k', '"', ':', '1')
 		sk = NewScanner(badKey)
 		_, err = sk.ReadKey()
 		assert.Error(t, err)

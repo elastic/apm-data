@@ -111,14 +111,16 @@ import (
 )
 `)
 
-	if needsRegexp {
+	if len(patternNames) > 0 {
 		fmt.Fprintln(&g.buf, "\nvar (")
 		for _, name := range patternNames {
 			pat := g.parsed.patternVariables[name]
 			if _, ok := parseNegatedASCIIClass(pat); ok {
+				fmt.Fprintf(&g.buf, "\t_ = %s\n", name)
 				continue
 			}
 			if _, ok := parsePositiveASCIIClass(pat); ok {
+				fmt.Fprintf(&g.buf, "\t_ = %s\n", name)
 				continue
 			}
 			fmt.Fprintf(&g.buf, "\t%sRegexp = regexp.MustCompile(%s)\n", name, name)
