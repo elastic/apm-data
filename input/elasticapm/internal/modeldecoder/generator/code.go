@@ -38,6 +38,7 @@ const (
 // `validate() error`
 // `validate() error`
 // `processNestedSource() error`
+// `DecodeJSON(*jsontext.Decoder) error`
 //
 // on all exported and anonymous structs that are referenced
 // by at least one of the root types
@@ -85,8 +86,12 @@ package %s
 import (
 	"fmt"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"regexp"
+	"strings"
 	"unicode/utf8"
+
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
 var (
@@ -125,6 +130,9 @@ func (g *CodeGenerator) generate(st structType, key string) error {
 		return err
 	}
 	if err := g.generateNestedSourceProcessor(st, key); err != nil {
+		return err
+	}
+	if err := g.generateDecode(st); err != nil {
 		return err
 	}
 	if key != "" {

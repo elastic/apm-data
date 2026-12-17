@@ -34,9 +34,13 @@ import (
 
 // DecodeNestedMetadata decodes metadata from d, updating out.
 func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	root := &metadataRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	var root metadataRoot
+	var err error
+	if dec := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec)
+	}
+	if err = d.Finish(err); err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)
@@ -49,9 +53,13 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 //
 // DecodeNestedError should be used when the stream in the decoder contains the `error` key
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &errorRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	var root errorRoot
+	var err error
+	if dec := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec)
+	}
+	if err = d.Finish(err); err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)
@@ -67,9 +75,13 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 //
 // DecodeNestedTransaction should be used when the decoder contains the `transaction` key
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &transactionRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	var root transactionRoot
+	var err error
+	if dec := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec)
+	}
+	if err = d.Finish(err); err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErr(err)
 	}
 	if err := root.validate(); err != nil {
 		return modeldecoder.NewValidationErr(err)

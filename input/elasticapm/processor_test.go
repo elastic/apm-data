@@ -135,7 +135,7 @@ func TestHandleStreamErrors(t *testing.T) {
 		invalid: 1,
 		errors: []error{
 			&InvalidInputError{
-				Message:  `decode error: data read error: v2.transactionRoot.Transaction: v2.transaction.ID: ReadString: expects " or n,`,
+				Message:  `decode error: data read error: expected JSON string, but found number within "/transaction/id"`,
 				Document: invalidEvent,
 			},
 		},
@@ -153,7 +153,7 @@ func TestHandleStreamErrors(t *testing.T) {
 		name:    "InvalidJSONMetadata",
 		payload: invalidJSONMetadata + "\n",
 		err: &InvalidInputError{
-			Message:  "decode error: data read error: v2.metadataRoot.Metadata: v2.metadata.readFieldHash: expect :,",
+			Message:  "decode error: data read error: jsontext: invalid character '}' after object name (expecting ':') within \"/metadata/invalid-json\" after offset 28",
 			Document: invalidJSONMetadata,
 		},
 	}, {

@@ -46,6 +46,8 @@ type Parsed struct {
 	patternVariables map[string]string
 	// parsed enumeration values
 	enumVariables map[string][]string
+	// names of types with a DecodeJSON method that is not generated
+	customDecoders []string
 }
 
 type structType struct {
@@ -98,6 +100,22 @@ func loadPackage(pkg string) (*packages.Package, error) {
 
 func parse(pkg *packages.Package, parsed *Parsed) error {
 	for _, file := range pkg.Syntax {
+		if !isGeneratedFile(pkg.Fset.File(file.Pos()).Name()) {
+			// find types with a hand written DecodeJSON method
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || fn.Recv == nil || len(fn.Recv.List) != 1 || fn.Name.Name != decodeMethod {
+					continue
+				}
+				recv := fn.Recv.List[0].Type
+				if star, ok := recv.(*ast.StarExpr); ok {
+					recv = star.X
+				}
+				if ident, ok := recv.(*ast.Ident); ok {
+					parsed.customDecoders = append(parsed.customDecoders, ident.Name)
+				}
+			}
+		}
 		// parse type comments
 		typeComments := make(map[int]string)
 		for _, c := range file.Comments {

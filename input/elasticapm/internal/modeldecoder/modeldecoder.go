@@ -18,9 +18,7 @@
 package modeldecoder
 
 import (
-	"errors"
 	"fmt"
-	"regexp"
 )
 
 // DecoderError represents an error due to JSON decoding.
@@ -49,15 +47,8 @@ func (e *ValidationError) Unwrap() error {
 	return e.err
 }
 
-var jsoniterErrRegexp = regexp.MustCompile(` but found .*error found in .* bigger context.*`)
-
-// NewDecoderErrFromJSONIter returns a DecoderError where
-// any text from the original input is stripped,
-// when decoded via jsoniter.
-func NewDecoderErrFromJSONIter(err error) DecoderError {
-	if jsoniterErrRegexp.MatchString(err.Error()) {
-		err = errors.New(jsoniterErrRegexp.ReplaceAllString(err.Error(), ""))
-	}
+// NewDecoderErr returns a DecoderError.
+func NewDecoderErr(err error) DecoderError {
 	return DecoderError{err}
 }
 

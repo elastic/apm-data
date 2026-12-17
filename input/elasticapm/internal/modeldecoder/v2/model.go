@@ -18,8 +18,9 @@
 package v2
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 	"github.com/elastic/apm-data/input/elasticapm/internal/modeldecoder/nullable"
 )
 
@@ -1084,16 +1085,42 @@ type transactionMarks struct {
 	Events map[string]transactionMarkEvents `json:"-"`
 }
 
-func (m *transactionMarks) UnmarshalJSON(data []byte) error {
-	return json.Unmarshal(data, &m.Events)
+// DecodeJSON decodes the next JSON value from dec.
+func (m *transactionMarks) DecodeJSON(dec *jsontext.Decoder) error {
+	if ok, err := decoder.ReadObjectStart(dec); !ok {
+		if err == nil {
+			m.Events = nil
+		}
+		return err
+	}
+	if m.Events == nil {
+		m.Events = make(map[string]transactionMarkEvents)
+	}
+	for {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return err
+		}
+		if tok.Kind() == '}' {
+			return nil
+		}
+		// A Token is invalidated by the next call to the decoder.
+		name := tok.String()
+		var events transactionMarkEvents
+		if err := events.DecodeJSON(dec); err != nil {
+			return err
+		}
+		m.Events[name] = events
+	}
 }
 
 type transactionMarkEvents struct {
 	Measurements map[string]float64 `json:"-"`
 }
 
-func (m *transactionMarkEvents) UnmarshalJSON(data []byte) error {
-	return json.Unmarshal(data, &m.Measurements)
+// DecodeJSON decodes the next JSON value from dec.
+func (m *transactionMarkEvents) DecodeJSON(dec *jsontext.Decoder) error {
+	return decoder.ReadFloat64Map(dec, &m.Measurements)
 }
 
 type transactionSpanCount struct {
