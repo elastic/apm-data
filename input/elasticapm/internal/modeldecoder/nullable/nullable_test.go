@@ -15,31 +15,67 @@
 // specific language governing permissions and limitations
 // under the License.
 
-package nullable
+package nullable_test
 
 import (
+	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
-	jsoniter "github.com/json-iterator/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
+	"github.com/elastic/apm-data/input/elasticapm/internal/modeldecoder/nullable"
 )
 
 type testType struct {
-	S   String         `json:"s"`
-	I   Int            `json:"i"`
-	I64 Int64          `json:"i64"`
-	F   Float64        `json:"f"`
-	B   Bool           `json:"b"`
-	V   Interface      `json:"v"`
-	Tms TimeMicrosUnix `json:"tms"`
-	H   HTTPHeader     `json:"h"`
+	S   nullable.String
+	I   nullable.Int
+	I64 nullable.Int64
+	F   nullable.Float64
+	B   nullable.Bool
+	V   nullable.Interface
+	Tms nullable.TimeMicrosUnix
+	H   nullable.HTTPHeader
 }
 
-var json = jsoniter.ConfigCompatibleWithStandardLibrary
+// decode decodes the JSON object input into out.
+func decode(input string, out *testType) error {
+	s := decoder.NewScanner([]byte(input))
+	more, err := s.ReadObjectStart()
+	for more && err == nil {
+		var key []byte
+		if key, err = s.ReadKey(); err != nil {
+			break
+		}
+		switch string(key) {
+		case "s":
+			err = s.ReadNullableString(&out.S)
+		case "i":
+			err = s.ReadNullableInt(&out.I)
+		case "i64":
+			err = s.ReadNullableInt64(&out.I64)
+		case "f":
+			err = s.ReadNullableFloat64(&out.F)
+		case "b":
+			err = s.ReadNullableBool(&out.B)
+		case "v":
+			err = s.ReadNullableInterface(&out.V)
+		case "tms":
+			err = s.ReadNullableTimeMicrosUnix(&out.Tms)
+		case "h":
+			err = s.ReadNullableHTTPHeader(&out.H)
+		default:
+			err = s.SkipValue()
+		}
+		if err == nil {
+			more, err = s.ReadObjectMore()
+		}
+	}
+	return s.WrapError(err, decoder.InValue, "")
+}
 
 func TestString(t *testing.T) {
 	for _, tc := range []struct {
@@ -56,9 +92,8 @@ func TestString(t *testing.T) {
 		{name: "invalid", input: `{"s":1234}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -67,7 +102,7 @@ func TestString(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.S.Val)
 			}
 
-			testStruct.S = String{}
+			testStruct.S = nullable.String{}
 			assert.False(t, testStruct.S.IsSet())
 			assert.Empty(t, testStruct.S.Val)
 
@@ -93,9 +128,8 @@ func TestInt(t *testing.T) {
 		{name: "invalid", input: `{"i":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -104,7 +138,7 @@ func TestInt(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.I.Val)
 			}
 
-			testStruct.I = Int{}
+			testStruct.I = nullable.Int{}
 			assert.False(t, testStruct.I.IsSet())
 			assert.Empty(t, testStruct.I.Val)
 
@@ -130,9 +164,8 @@ func TestInt64(t *testing.T) {
 		{name: "invalid", input: `{"i64":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -141,7 +174,7 @@ func TestInt64(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.I64.Val)
 			}
 
-			testStruct.I64 = Int64{}
+			testStruct.I64 = nullable.Int64{}
 			assert.False(t, testStruct.I64.IsSet())
 			assert.Empty(t, testStruct.I64.Val)
 
@@ -168,9 +201,8 @@ func TestFloat64(t *testing.T) {
 		{name: "invalid", input: `{"f":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -179,7 +211,7 @@ func TestFloat64(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.F.Val)
 			}
 
-			testStruct.F = Float64{}
+			testStruct.F = nullable.Float64{}
 			assert.False(t, testStruct.F.IsSet())
 			assert.Empty(t, testStruct.F.Val)
 
@@ -206,9 +238,8 @@ func TestBool(t *testing.T) {
 		{name: "invalid", input: `{"b":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -217,7 +248,7 @@ func TestBool(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.B.Val)
 			}
 
-			testStruct.B = Bool{}
+			testStruct.B = nullable.Bool{}
 			assert.False(t, testStruct.B.IsSet())
 			assert.Empty(t, testStruct.B.Val)
 
@@ -236,7 +267,7 @@ func TestInterface(t *testing.T) {
 		val         interface{}
 		isSet, fail bool
 	}{
-		{name: "integer", input: `{"v":44}`, val: float64(44), isSet: true},
+		{name: "integer", input: `{"v":44}`, val: json.Number("44"), isSet: true},
 		{name: "string", input: `{"v":"1.0.1"}`, val: "1.0.1", isSet: true},
 		{name: "bool", input: `{"v":true}`, val: true, isSet: true},
 		{name: "empty", input: `{"v":""}`, val: "", isSet: true},
@@ -244,9 +275,8 @@ func TestInterface(t *testing.T) {
 		{name: "missing", input: `{}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -255,7 +285,7 @@ func TestInterface(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.V.Val)
 			}
 
-			testStruct.V = Interface{}
+			testStruct.V = nullable.Interface{}
 			assert.False(t, testStruct.V.IsSet())
 			assert.Empty(t, testStruct.V.Val)
 		})
@@ -288,9 +318,8 @@ func TestTimeMicrosUnix(t *testing.T) {
 		{name: "missing", input: `{}`, val: time.Time{}.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -299,7 +328,7 @@ func TestTimeMicrosUnix(t *testing.T) {
 				assert.Equal(t, tc.val, testStruct.Tms.Val.String())
 			}
 
-			testStruct.Tms = TimeMicrosUnix{}
+			testStruct.Tms = nullable.TimeMicrosUnix{}
 			assert.False(t, testStruct.Tms.IsSet())
 			assert.Zero(t, testStruct.Tms.Val)
 
@@ -333,9 +362,8 @@ func TestHTTPHeader(t *testing.T) {
 		{name: "missing", input: `{}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
 			var testStruct testType
-			err := dec.Decode(&testStruct)
+			err := decode(tc.input, &testStruct)
 			if tc.fail {
 				require.Error(t, err)
 			} else {
@@ -347,7 +375,7 @@ func TestHTTPHeader(t *testing.T) {
 				}
 			}
 
-			testStruct.H = HTTPHeader{}
+			testStruct.H = nullable.HTTPHeader{}
 			assert.False(t, testStruct.H.IsSet())
 			assert.Empty(t, testStruct.H.Val)
 

@@ -42,7 +42,7 @@ func DecodeData(t *testing.T, r io.Reader, eventType string, out interface{}) {
 		}
 	}
 	// decode data
-	if err = dec.Decode(&out); err != nil {
+	if err = dec.Decode(out); err != nil {
 		require.Equal(t, io.EOF, err)
 	}
 }

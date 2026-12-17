@@ -383,7 +383,7 @@ func TestIsSet(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := testdataReader(t, testFileName(name))
 			assert.False(t, root.IsSet())
-			modeldecodertest.DecodeData(t, r, name, &root)
+			modeldecodertest.DecodeData(t, r, name, root)
 			require.True(t, root.IsSet())
 		})
 	}

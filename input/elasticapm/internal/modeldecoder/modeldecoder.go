@@ -49,14 +49,15 @@ func (e *ValidationError) Unwrap() error {
 	return e.err
 }
 
-var jsoniterErrRegexp = regexp.MustCompile(` but found .*error found in .* bigger context.*`)
+// inputExcerptRegexp matches the part of a decoder.Scanner error that
+// reports the byte found and the surrounding input.
+var inputExcerptRegexp = regexp.MustCompile(` but found .*error found in .* bigger context.*`)
 
-// NewDecoderErrFromJSONIter returns a DecoderError where
-// any text from the original input is stripped,
-// when decoded via jsoniter.
-func NewDecoderErrFromJSONIter(err error) DecoderError {
-	if jsoniterErrRegexp.MatchString(err.Error()) {
-		err = errors.New(jsoniterErrRegexp.ReplaceAllString(err.Error(), ""))
+// NewDecoderErr returns a DecoderError where any text
+// from the original input is stripped from err.
+func NewDecoderErr(err error) DecoderError {
+	if inputExcerptRegexp.MatchString(err.Error()) {
+		err = errors.New(inputExcerptRegexp.ReplaceAllString(err.Error(), ""))
 	}
 	return DecoderError{err}
 }

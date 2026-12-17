@@ -19,6 +19,7 @@ package decoder
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -51,7 +52,7 @@ func TestNDStreamReader(t *testing.T) {
 			latestLine: `{"key": "value2", "t`,
 		},
 		{
-			out:        map[string]interface{}{},
+			out:        nil,
 			errPattern: "data read error",
 			latestLine: `{invalid-json}`,
 		},
