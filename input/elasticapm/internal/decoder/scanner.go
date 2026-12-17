@@ -95,18 +95,21 @@ func (c *StringCache) makeString(b []byte) string {
 	}
 	var h uint32
 	switch {
-	case len(b) >= 8:
+	case len(b) > 8:
 		lo := binary.LittleEndian.Uint64(b[:8])
 		hi := binary.LittleEndian.Uint64(b[len(b)-8:])
-		h = hash64(uint32(lo), uint32(lo>>32)) ^ hash64(uint32(hi), uint32(hi>>32))
+		h = hash64(uint32(lo), uint32(lo>>32)) ^ bits.RotateLeft32(hash64(uint32(hi), uint32(hi>>32)), 13) ^ uint32(len(b))*0x9e3779b1
+	case len(b) == 8:
+		lo := binary.LittleEndian.Uint64(b[:8])
+		h = hash64(uint32(lo), uint32(lo>>32))
 	case len(b) >= 4:
 		lo := binary.LittleEndian.Uint32(b[:4])
 		hi := binary.LittleEndian.Uint32(b[len(b)-4:])
-		h = hash64(lo, hi)
+		h = hash64(lo, hi) ^ uint32(len(b))*0x9e3779b1
 	default:
 		lo := binary.LittleEndian.Uint16(b[:2])
 		hi := binary.LittleEndian.Uint16(b[len(b)-2:])
-		h = hash64(uint32(lo), uint32(hi))
+		h = hash64(uint32(lo), uint32(hi)) ^ uint32(len(b))*0x9e3779b1
 	}
 	i := h & (stringCacheSize - 1)
 	if s := c.entries[i]; s == string(b) {
