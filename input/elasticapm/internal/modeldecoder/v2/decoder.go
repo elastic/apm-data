@@ -25,6 +25,7 @@ import (
 	"net/textproto"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
@@ -51,6 +52,39 @@ var metricTypeText = map[string]modelpb.MetricType{
 	"summary":   modelpb.MetricType_METRIC_TYPE_SUMMARY,
 }
 
+// maxPooledLen is the maximum length of the slices held by stacktracePool.
+const maxPooledLen = 256
+
+// stacktracePool holds a slice of stack frames for decoding a span or an error
+// into. It grows up to the number of frames of an event, which would otherwise
+// be done for every event. It is not referenced by the event that is decoded
+// from it.
+var stacktracePool = sync.Pool{New: func() any { return new([]stacktraceFrame) }}
+
+// getStacktrace returns an empty slice of stack frames to decode into.
+func getStacktrace() *[]stacktraceFrame {
+	return stacktracePool.Get().(*[]stacktraceFrame)
+}
+
+// putStacktrace makes the stack frames that were decoded into *decoded,
+// which was set to *frames before decoding, available for decoding into again.
+func putStacktrace(frames, decoded *[]stacktraceFrame) {
+	if *decoded != nil {
+		// the slice may have been grown, or set to nil
+		*frames = *decoded
+	}
+	if cap(*frames) > maxPooledLen {
+		return
+	}
+	// The frames are zeroed for not holding on to what they refer to, some of
+	// which is used by the decoded event. Decoding does not rely on that:
+	// it zeroes every frame before decoding into it.
+	clear(*frames)
+	*frames = (*frames)[:0]
+	*decoded = nil
+	stacktracePool.Put(frames)
+}
+
 // DecodeMetadata decodes metadata from d, updating out.
 //
 // DecodeMetadata should be used when the the stream in the decoder does not contain the
@@ -71,6 +105,11 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 // DecodeNestedError should be used when the stream in the decoder contains the `error` key
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root errorRoot
+	frames, logFrames := getStacktrace(), getStacktrace()
+	defer putStacktrace(frames, &root.Error.Exception.Stacktrace)
+	defer putStacktrace(logFrames, &root.Error.Log.Stacktrace)
+	root.Error.Exception.Stacktrace = *frames
+	root.Error.Log.Stacktrace = *logFrames
 	var err error
 	if dec, strs := d.Start(); dec != nil {
 		err = root.DecodeJSON(dec, strs)
@@ -114,6 +153,9 @@ func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *
 // DecodeNestedSpan should be used when the stream in the decoder contains the `span` key
 func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root spanRoot
+	frames := getStacktrace()
+	defer putStacktrace(frames, &root.Span.Stacktrace)
+	root.Span.Stacktrace = *frames
 	var err error
 	if dec, strs := d.Start(); dec != nil {
 		err = root.DecodeJSON(dec, strs)
@@ -724,18 +766,20 @@ func mapToMetricsetModel(from *metricset, event *modelpb.APMEvent) bool {
 
 	if len(from.Samples) > 0 {
 		event.Metricset.Samples = make([]*modelpb.MetricsetSample, len(from.Samples))
+		// allocate the samples at once
+		samples := make([]modelpb.MetricsetSample, len(from.Samples))
 		i := 0
 		for name, sample := range from.Samples {
-			ms := &modelpb.MetricsetSample{}
+			ms := &samples[i]
 			if len(sample.Counts) != 0 || len(sample.Values) != 0 {
+				// The slices are not referenced by anything else:
+				// there is no need for copying them.
 				ms.Histogram = &modelpb.Histogram{}
-				if n := len(sample.Values); n > 0 {
-					ms.Histogram.Values = make([]float64, n)
-					copy(ms.Histogram.Values, sample.Values)
+				if len(sample.Values) > 0 {
+					ms.Histogram.Values = sample.Values
 				}
-				if n := len(sample.Counts); n > 0 {
-					ms.Histogram.Counts = make([]uint64, n)
-					copy(ms.Histogram.Counts, sample.Counts)
+				if len(sample.Counts) > 0 {
+					ms.Histogram.Counts = sample.Counts
 				}
 			}
 			ms.Type = metricTypeText[sample.Type.Val]
@@ -964,9 +1008,20 @@ func mapToAgentModel(from contextServiceAgent, out **modelpb.Agent) {
 	}
 }
 
+// spanModels holds the models that are set for about every span,
+// for allocating them at once.
+type spanModels struct {
+	span        modelpb.Span
+	event       modelpb.Event
+	trace       modelpb.Trace
+	transaction modelpb.Transaction
+	sync        bool
+}
+
 func mapToSpanModel(from *span, event *modelpb.APMEvent) {
-	out := modelpb.Span{}
-	event.Span = &out
+	models := new(spanModels)
+	out := &models.span
+	event.Span = out
 
 	// map span specific data
 	if !from.Action.IsSet() && !from.Subtype.IsSet() {
@@ -1155,7 +1210,7 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 	}
 	if from.Duration.IsSet() {
 		if event.Event == nil {
-			event.Event = &modelpb.Event{}
+			event.Event = &models.event
 		}
 		event.Event.Duration = uint64(from.Duration.Val * float64(time.Millisecond))
 	}
@@ -1166,7 +1221,7 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 		out.Name = from.Name.Val
 	}
 	if event.Event == nil {
-		event.Event = &modelpb.Event{}
+		event.Event = &models.event
 	}
 	if from.Outcome.IsSet() {
 		event.Event.Outcome = from.Outcome.Val
@@ -1202,8 +1257,8 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 		mapToStacktraceModel(from.Stacktrace, out.Stacktrace)
 	}
 	if from.Sync.IsSet() {
-		val := from.Sync.Val
-		out.Sync = &val
+		models.sync = from.Sync.Val
+		out.Sync = &models.sync
 	}
 	if !from.Timestamp.Val.IsZero() {
 		event.Timestamp = modelpb.FromTime(from.Timestamp.Val)
@@ -1214,11 +1269,11 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 		event.Timestamp += uint64(float64(time.Millisecond) * from.Start.Val)
 	}
 	if from.TraceID.IsSet() {
-		event.Trace = &modelpb.Trace{}
+		event.Trace = &models.trace
 		event.Trace.Id = from.TraceID.Val
 	}
 	if from.TransactionID.IsSet() {
-		event.Transaction = &modelpb.Transaction{}
+		event.Transaction = &models.transaction
 		event.Transaction.Id = from.TransactionID.Val
 	}
 	if from.OTel.IsSet() {
@@ -1234,17 +1289,32 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 }
 
 func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame) {
-	for idx, eventFrame := range from {
-		fr := &modelpb.StacktraceFrame{}
+	// allocate the frames, and their line and column numbers, at once
+	frames := make([]modelpb.StacktraceFrame, len(from))
+	var numbers []uint32
+	for idx := range from {
+		eventFrame := &from[idx]
+		fr := &frames[idx]
 		if eventFrame.AbsPath.IsSet() {
 			fr.AbsPath = eventFrame.AbsPath.Val
 		}
 		if eventFrame.Classname.IsSet() {
 			fr.Classname = eventFrame.Classname.Val
 		}
-		if eventFrame.ColumnNumber.IsSet() {
-			val := uint32(eventFrame.ColumnNumber.Val)
-			fr.Colno = &val
+		if eventFrame.ColumnNumber.IsSet() || eventFrame.LineNumber.IsSet() {
+			if len(numbers) < 2 {
+				// column and line number of all the remaining frames
+				numbers = make([]uint32, 2*(len(from)-idx))
+			}
+			if eventFrame.ColumnNumber.IsSet() {
+				numbers[0] = uint32(eventFrame.ColumnNumber.Val)
+				fr.Colno = &numbers[0]
+			}
+			if eventFrame.LineNumber.IsSet() {
+				numbers[1] = uint32(eventFrame.LineNumber.Val)
+				fr.Lineno = &numbers[1]
+			}
+			numbers = numbers[2:]
 		}
 		if eventFrame.ContextLine.IsSet() {
 			fr.ContextLine = eventFrame.ContextLine.Val
@@ -1256,23 +1326,18 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 			fr.Function = eventFrame.Function.Val
 		}
 		if eventFrame.LibraryFrame.IsSet() {
-			val := eventFrame.LibraryFrame.Val
-			fr.LibraryFrame = val
-		}
-		if eventFrame.LineNumber.IsSet() {
-			val := uint32(eventFrame.LineNumber.Val)
-			fr.Lineno = &val
+			fr.LibraryFrame = eventFrame.LibraryFrame.Val
 		}
 		if eventFrame.Module.IsSet() {
 			fr.Module = eventFrame.Module.Val
 		}
+		// The context slices are not referenced by anything else, once
+		// the decoded frames are cleared: there is no need for copying them.
 		if len(eventFrame.PostContext) > 0 {
-			fr.PostContext = make([]string, len(eventFrame.PostContext))
-			copy(fr.PostContext, eventFrame.PostContext)
+			fr.PostContext = eventFrame.PostContext
 		}
 		if len(eventFrame.PreContext) > 0 {
-			fr.PreContext = make([]string, len(eventFrame.PreContext))
-			copy(fr.PreContext, eventFrame.PreContext)
+			fr.PreContext = eventFrame.PreContext
 		}
 		if len(eventFrame.Vars) > 0 {
 			fr.Vars = modeldecoderutil.ToKv(eventFrame.Vars)
@@ -1281,9 +1346,22 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 	}
 }
 
+// transactionModels holds the models that are set for about every
+// transaction, for allocating them at once.
+type transactionModels struct {
+	transaction modelpb.Transaction
+	event       modelpb.Event
+	span        modelpb.Span
+	trace       modelpb.Trace
+	spanCount   modelpb.SpanCount
+	dropped     uint32
+	started     uint32
+}
+
 func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
-	out := modelpb.Transaction{}
-	event.Transaction = &out
+	models := new(transactionModels)
+	out := &models.transaction
+	event.Transaction = out
 
 	// overwrite metadata with event specific information
 	mapToServiceModel(from.Context.Service, &event.Service)
@@ -1375,13 +1453,13 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 	}
 	if from.Duration.IsSet() {
 		if event.Event == nil {
-			event.Event = &modelpb.Event{}
+			event.Event = &models.event
 		}
 		event.Event.Duration = uint64(from.Duration.Val * float64(time.Millisecond))
 	}
 	if from.ID.IsSet() {
 		out.Id = from.ID.Val
-		event.Span = &modelpb.Span{}
+		event.Span = &models.span
 		event.Span.Id = from.ID.Val
 	}
 	if from.Marks.IsSet() {
@@ -1398,7 +1476,7 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 		out.Name = from.Name.Val
 	}
 	if event.Event == nil {
-		event.Event = &modelpb.Event{}
+		event.Event = &models.event
 	}
 	if from.Outcome.IsSet() {
 		event.Event.Outcome = from.Outcome.Val
@@ -1439,23 +1517,23 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 	}
 	if from.SpanCount.Dropped.IsSet() {
 		if out.SpanCount == nil {
-			out.SpanCount = &modelpb.SpanCount{}
+			out.SpanCount = &models.spanCount
 		}
-		dropped := uint32(from.SpanCount.Dropped.Val)
-		out.SpanCount.Dropped = &dropped
+		models.dropped = uint32(from.SpanCount.Dropped.Val)
+		out.SpanCount.Dropped = &models.dropped
 	}
 	if from.SpanCount.Started.IsSet() {
 		if out.SpanCount == nil {
-			out.SpanCount = &modelpb.SpanCount{}
+			out.SpanCount = &models.spanCount
 		}
-		started := uint32(from.SpanCount.Started.Val)
-		out.SpanCount.Started = &started
+		models.started = uint32(from.SpanCount.Started.Val)
+		out.SpanCount.Started = &models.started
 	}
 	if !from.Timestamp.Val.IsZero() {
 		event.Timestamp = modelpb.FromTime(from.Timestamp.Val)
 	}
 	if from.TraceID.IsSet() {
-		event.Trace = &modelpb.Trace{}
+		event.Trace = &models.trace
 		event.Trace.Id = from.TraceID.Val
 	}
 	if from.Type.IsSet() {
@@ -1487,14 +1565,14 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 
 	if from.OTel.IsSet() {
 		if event.Span == nil {
-			event.Span = &modelpb.Span{}
+			event.Span = &models.span
 		}
 		mapOTelAttributesTransaction(from.OTel, event)
 	}
 
 	if len(from.Links) > 0 {
 		if event.Span == nil {
-			event.Span = &modelpb.Span{}
+			event.Span = &models.span
 		}
 		event.Span.Links = make([]*modelpb.SpanLink, len(from.Links))
 		mapSpanLinks(from.Links, event.Span.Links)
