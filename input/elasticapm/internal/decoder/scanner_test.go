@@ -20,6 +20,7 @@ package decoder
 import (
 	stdjson "encoding/json"
 	"math"
+	"math/bits"
 	"net/http"
 	"strings"
 	"testing"
@@ -390,4 +391,30 @@ func TestStringCacheAndSWARStrings(t *testing.T) {
 	for _, w := range cache.dirty {
 		assert.Zero(t, w, "uncached reads must not populate StringCache")
 	}
+
+	// Distinct 8-byte strings (and >8-byte strings with identical 8-byte
+	// prefix/suffix) must distribute across cache slots rather than cancelling
+	// to slot 0 via XOR self-cancellation.
+	cache.Reset()
+	eightByte := []string{
+		"HTTP 2xx",
+		"HTTP/1.1",
+		"template",
+		"dispatch",
+		"postgres",
+		"internal",
+		"response",
+		"__init__",
+		"12345678mid12345678",
+		"abcdefghmidabcdefgh",
+	}
+	for _, s := range eightByte {
+		got := cache.makeString([]byte(s))
+		assert.Equal(t, s, got)
+	}
+	populated := 0
+	for _, w := range cache.dirty {
+		populated += bits.OnesCount64(w)
+	}
+	assert.GreaterOrEqual(t, populated, len(eightByte)-2, "8-byte and symmetric strings should distribute across StringCache slots")
 }
