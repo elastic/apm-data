@@ -363,4 +363,31 @@ func TestStringCacheAndSWARStrings(t *testing.T) {
 		_, err = sk.ReadKey()
 		assert.Error(t, err)
 	}
+
+	// Uncached readers must decode accurately without mutating StringCache.
+	cache.Reset()
+	rawStr := []byte(`"deadbeef01234567"`)
+	var ns nullable.String
+	su := NewScannerWithCache(rawStr, &cache)
+	require.NoError(t, su.ReadNullableStringUncached(&ns))
+	assert.True(t, ns.IsSet())
+	assert.Equal(t, "deadbeef01234567", ns.Val)
+	for i := range rawStr {
+		rawStr[i] = 'X'
+	}
+	assert.Equal(t, "deadbeef01234567", ns.Val)
+
+	var nsNull nullable.String
+	su = NewScannerWithCache([]byte(`null`), &cache)
+	require.NoError(t, su.ReadNullableStringUncached(&nsNull))
+	assert.False(t, nsNull.IsSet())
+
+	var slice []string
+	su = NewScannerWithCache([]byte(`["id-1","id-2",null,""]`), &cache)
+	require.NoError(t, su.ReadStringSliceUncached(&slice))
+	assert.Equal(t, []string{"id-1", "id-2", "", ""}, slice)
+
+	for _, w := range cache.dirty {
+		assert.Zero(t, w, "uncached reads must not populate StringCache")
+	}
 }

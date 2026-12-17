@@ -169,7 +169,7 @@ type errorEvent struct {
 	// of this event.
 	Culprit nullable.String `json:"cl" validate:"maxLength=1024"`
 	// ID holds the hex encoded 128 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" decode:"nocache"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
 	ParentID nullable.String `json:"pid" validate:"requiredIfAny=xid;tid,maxLength=1024"`
@@ -352,7 +352,7 @@ type span struct {
 	// by the span (e.g. query, connect)
 	Action nullable.String `json:"ac" validate:"maxLength=1024"`
 	// ID holds the hex encoded 64 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" decode:"nocache"`
 	// Outcome of the span: success, failure, or unknown. Outcome may be one of
 	// a limited set of permitted values describing the success or failure of
 	// the span. It can be used for calculating error rates for outgoing requests.
@@ -488,7 +488,7 @@ type transaction struct {
 	// be the status code formatted like 'HTTP 2xx'.
 	Result nullable.String `json:"rt" validate:"maxLength=1024"`
 	// ID holds the hex encoded 64 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" decode:"nocache"`
 	// Name is the generic designation of a transaction in the scope of a
 	// single service, eg: 'GET /users/:id'.
 	Name nullable.String `json:"n" validate:"maxLength=1024"`
@@ -499,7 +499,7 @@ type transaction struct {
 	Outcome nullable.String `json:"o" validate:"enum=enumOutcome"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
-	ParentID nullable.String `json:"pid" validate:"maxLength=1024"`
+	ParentID nullable.String `json:"pid" validate:"maxLength=1024" decode:"nocache"`
 	// Session holds optional transaction session information for RUM.
 	Session transactionSession `json:"ses"`
 	// Context holds arbitrary contextual information for the event.

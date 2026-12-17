@@ -1899,7 +1899,7 @@ func (val *errorEvent) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "id":
-			if err := s.ReadNullableString(&val.ID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
 				return err
 			}
 		case "parent_id":
@@ -4501,7 +4501,7 @@ func (val *trigger) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "request_id":
-			if err := s.ReadNullableString(&val.RequestID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.RequestID); err != nil {
 				return err
 			}
 		default:
@@ -4725,7 +4725,7 @@ func (val *span) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "id":
-			if err := s.ReadNullableString(&val.ID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
 				return err
 			}
 		case "trace_id":
@@ -4745,7 +4745,7 @@ func (val *span) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "child_ids":
-			if err := s.ReadStringSlice(&val.ChildIDs); err != nil {
+			if err := s.ReadStringSliceUncached(&val.ChildIDs); err != nil {
 				return err
 			}
 		case "parent_id":
@@ -4949,7 +4949,7 @@ func (val *spanLink) DecodeJSON(s *decoder.Scanner) error {
 	dispatch:
 		switch string(key) {
 		case "span_id":
-			if err := s.ReadNullableString(&val.SpanID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.SpanID); err != nil {
 				return err
 			}
 		case "trace_id":
@@ -5837,11 +5837,11 @@ func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "id":
-			if err := s.ReadNullableString(&val.ID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
 				return err
 			}
 		case "parent_id":
-			if err := s.ReadNullableString(&val.ParentID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ParentID); err != nil {
 				return err
 			}
 		case "name":
@@ -6630,7 +6630,7 @@ func (val *log) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "span.id":
-			if err := s.ReadNullableString(&val.SpanID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.SpanID); err != nil {
 				return err
 			}
 		case "message":

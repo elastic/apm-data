@@ -935,7 +935,7 @@ func (val *errorEvent) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "id":
-			if err := s.ReadNullableString(&val.ID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
 				return err
 			}
 		case "pid":
@@ -2330,7 +2330,7 @@ func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "id":
-			if err := s.ReadNullableString(&val.ID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
 				return err
 			}
 		case "n":
@@ -2342,7 +2342,7 @@ func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "pid":
-			if err := s.ReadNullableString(&val.ParentID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ParentID); err != nil {
 				return err
 			}
 		case "ses":
@@ -2553,7 +2553,7 @@ func (val *span) DecodeJSON(s *decoder.Scanner) error {
 				return err
 			}
 		case "id":
-			if err := s.ReadNullableString(&val.ID); err != nil {
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
 				return err
 			}
 		case "o":

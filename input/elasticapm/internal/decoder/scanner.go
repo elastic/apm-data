@@ -787,6 +787,29 @@ func (s *Scanner) ReadNullableString(dst *nullable.String) error {
 	return nil
 }
 
+// ReadNullableStringUncached reads a JSON string or null into dst without
+// consulting or populating the StringCache. Use for high-cardinality fields
+// (such as random event IDs) that rarely repeat within a stream.
+func (s *Scanner) ReadNullableStringUncached(dst *nullable.String) error {
+	s.skipSpace()
+	if s.pos >= len(s.data) {
+		return errUnexpectedEOF
+	}
+	if s.data[s.pos] == 'n' {
+		return s.consumeNull()
+	}
+	raw, err := s.readStringBytesNoSpace()
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		dst.Set("")
+	} else {
+		dst.Set(string(raw))
+	}
+	return nil
+}
+
 // ReadNullableInt reads a JSON integer or null into dst.
 func (s *Scanner) ReadNullableInt(dst *nullable.Int) error {
 	s.skipSpace()
@@ -1026,6 +1049,55 @@ func (s *Scanner) ReadStringSlice(dst *[]string) error {
 				return err
 			}
 			out = append(out, v)
+		}
+		more, err = s.ReadArrayMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			*dst = out
+			return nil
+		}
+	}
+}
+
+// ReadStringSliceUncached reads a JSON array of strings or null into dst
+// without consulting or populating the StringCache.
+func (s *Scanner) ReadStringSliceUncached(dst *[]string) error {
+	more, err := s.ReadArrayStart()
+	if err != nil {
+		return err
+	}
+	if !more {
+		*dst = nil
+		return nil
+	}
+	var out []string
+	if cap(*dst) == 0 {
+		out = make([]string, 0, 4)
+	} else {
+		out = (*dst)[:0]
+	}
+	for {
+		s.skipSpace()
+		if s.pos >= len(s.data) {
+			return errUnexpectedEOF
+		}
+		if s.data[s.pos] == 'n' {
+			if err := s.consumeNull(); err != nil {
+				return err
+			}
+			out = append(out, "")
+		} else {
+			raw, err := s.readStringBytesNoSpace()
+			if err != nil {
+				return err
+			}
+			if len(raw) == 0 {
+				out = append(out, "")
+			} else {
+				out = append(out, string(raw))
+			}
 		}
 		more, err = s.ReadArrayMore()
 		if err != nil {
