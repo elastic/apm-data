@@ -169,7 +169,7 @@ type errorEvent struct {
 	// of this event.
 	Culprit nullable.String `json:"cl" validate:"maxLength=1024"`
 	// ID holds the hex encoded 128 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" intern:"false"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
 	ParentID nullable.String `json:"pid" validate:"requiredIfAny=xid;tid,maxLength=1024"`
@@ -352,7 +352,7 @@ type span struct {
 	// by the span (e.g. query, connect)
 	Action nullable.String `json:"ac" validate:"maxLength=1024"`
 	// ID holds the hex encoded 64 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" intern:"false"`
 	// Outcome of the span: success, failure, or unknown. Outcome may be one of
 	// a limited set of permitted values describing the success or failure of
 	// the span. It can be used for calculating error rates for outgoing requests.
@@ -488,7 +488,7 @@ type transaction struct {
 	// be the status code formatted like 'HTTP 2xx'.
 	Result nullable.String `json:"rt" validate:"maxLength=1024"`
 	// ID holds the hex encoded 64 random bits ID of the event.
-	ID nullable.String `json:"id" validate:"required,maxLength=1024"`
+	ID nullable.String `json:"id" validate:"required,maxLength=1024" intern:"false"`
 	// Name is the generic designation of a transaction in the scope of a
 	// single service, eg: 'GET /users/:id'.
 	Name nullable.String `json:"n" validate:"maxLength=1024"`
@@ -499,7 +499,7 @@ type transaction struct {
 	Outcome nullable.String `json:"o" validate:"enum=enumOutcome"`
 	// ParentID holds the hex encoded 64 random bits ID of the parent
 	// transaction or span.
-	ParentID nullable.String `json:"pid" validate:"maxLength=1024"`
+	ParentID nullable.String `json:"pid" validate:"maxLength=1024" intern:"false"`
 	// Session holds optional transaction session information for RUM.
 	Session transactionSession `json:"ses"`
 	// Context holds arbitrary contextual information for the event.
@@ -541,8 +541,8 @@ var markEventsLongNames = map[string]string{
 	"nt": "navigationTiming",
 }
 
-// DecodeJSON decodes the next JSON value from dec.
-func (m *transactionMarks) DecodeJSON(dec *jsontext.Decoder) error {
+// DecodeJSON decodes the next JSON value from dec, interning strings in strs.
+func (m *transactionMarks) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		if err == nil {
 			m.Events = nil
@@ -553,20 +553,15 @@ func (m *transactionMarks) DecodeJSON(dec *jsontext.Decoder) error {
 		m.Events = make(map[string]transactionMarkEvents)
 	}
 	for {
-		tok, err := dec.ReadToken()
-		if err != nil {
+		name, ok, err := decoder.ReadName(dec, strs)
+		if !ok {
 			return err
 		}
-		if tok.Kind() == '}' {
-			return nil
-		}
-		// A Token is invalidated by the next call to the decoder.
-		name := tok.String()
 		if nameLong, ok := markEventsLongNames[name]; ok {
 			name = nameLong
 		}
 		var events transactionMarkEvents
-		if err := events.DecodeJSON(dec); err != nil {
+		if err := events.DecodeJSON(dec, strs); err != nil {
 			return err
 		}
 		m.Events[name] = events
@@ -577,9 +572,9 @@ type transactionMarkEvents struct {
 	Measurements map[string]float64 `json:"-"`
 }
 
-// DecodeJSON decodes the next JSON value from dec.
-func (m *transactionMarkEvents) DecodeJSON(dec *jsontext.Decoder) error {
-	if err := decoder.ReadFloat64Map(dec, &m.Measurements); err != nil {
+// DecodeJSON decodes the next JSON value from dec, interning strings in strs.
+func (m *transactionMarkEvents) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
+	if err := decoder.ReadFloat64Map(dec, strs, &m.Measurements); err != nil {
 		return err
 	}
 	for name, val := range m.Measurements {

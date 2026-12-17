@@ -72,8 +72,8 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root errorRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -93,8 +93,8 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root metricsetRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -115,8 +115,8 @@ func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *
 func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root spanRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -136,8 +136,8 @@ func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *model
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root transactionRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -157,8 +157,8 @@ func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch
 func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root logRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -179,11 +179,11 @@ func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelp
 func decodeMetadata(nested bool, d decoder.Decoder, out *modelpb.APMEvent) error {
 	var m metadataRoot
 	var err error
-	if dec := d.Start(); dec != nil {
+	if dec, strs := d.Start(); dec != nil {
 		if nested {
-			err = m.DecodeJSON(dec)
+			err = m.DecodeJSON(dec, strs)
 		} else {
-			err = m.Metadata.DecodeJSON(dec)
+			err = m.Metadata.DecodeJSON(dec, strs)
 		}
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {

@@ -79,7 +79,7 @@ func (val *metadataRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -91,19 +91,19 @@ func (val *metadataRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "metadata":
-		return val.Metadata.DecodeJSON(dec)
+		return val.Metadata.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -184,7 +184,7 @@ func (val *metadata) processNestedSource() error {
 	return nil
 }
 
-func (val *metadata) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadata) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -196,31 +196,31 @@ func (val *metadata) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadata) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadata) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "labels":
-		return decoder.ReadMap(dec, &val.Labels)
+		return decoder.ReadMap(dec, strs, &val.Labels)
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "cloud":
-		return val.Cloud.DecodeJSON(dec)
+		return val.Cloud.DecodeJSON(dec, strs)
 	case "system":
-		return val.System.DecodeJSON(dec)
+		return val.System.DecodeJSON(dec, strs)
 	case "user":
-		return val.User.DecodeJSON(dec)
+		return val.User.DecodeJSON(dec, strs)
 	case "network":
-		return val.Network.DecodeJSON(dec)
+		return val.Network.DecodeJSON(dec, strs)
 	case "process":
-		return val.Process.DecodeJSON(dec)
+		return val.Process.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -298,7 +298,7 @@ func (val *metadataService) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -310,35 +310,35 @@ func (val *metadataService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "agent":
-		return val.Agent.DecodeJSON(dec)
+		return val.Agent.DecodeJSON(dec, strs)
 	case "environment":
-		return val.Environment.UnmarshalJSONFrom(dec)
+		return val.Environment.DecodeJSON(dec, strs)
 	case "framework":
-		return val.Framework.DecodeJSON(dec)
+		return val.Framework.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "language":
-		return val.Language.DecodeJSON(dec)
+		return val.Language.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "node":
-		return val.Node.DecodeJSON(dec)
+		return val.Node.DecodeJSON(dec, strs)
 	case "runtime":
-		return val.Runtime.DecodeJSON(dec)
+		return val.Runtime.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -376,7 +376,7 @@ func (val *metadataServiceAgent) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceAgent) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -388,25 +388,25 @@ func (val *metadataServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceAgent) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceAgent) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "activation_method":
-		return val.ActivationMethod.UnmarshalJSONFrom(dec)
+		return val.ActivationMethod.DecodeJSON(dec, strs)
 	case "ephemeral_id":
-		return val.EphemeralID.UnmarshalJSONFrom(dec)
+		return val.EphemeralID.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -429,7 +429,7 @@ func (val *metadataServiceFramework) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceFramework) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -441,21 +441,21 @@ func (val *metadataServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceFramework) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceFramework) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -481,7 +481,7 @@ func (val *metadataServiceLanguage) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceLanguage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -493,21 +493,21 @@ func (val *metadataServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceLanguage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceLanguage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -527,7 +527,7 @@ func (val *metadataServiceNode) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceNode) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceNode) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -539,19 +539,19 @@ func (val *metadataServiceNode) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceNode) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceNode) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "configured_name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -580,7 +580,7 @@ func (val *metadataServiceRuntime) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceRuntime) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -592,21 +592,21 @@ func (val *metadataServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceRuntime) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceRuntime) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -675,7 +675,7 @@ func (val *metadataCloud) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataCloud) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataCloud) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -687,33 +687,33 @@ func (val *metadataCloud) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataCloud) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataCloud) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "account":
-		return val.Account.DecodeJSON(dec)
+		return val.Account.DecodeJSON(dec, strs)
 	case "availability_zone":
-		return val.AvailabilityZone.UnmarshalJSONFrom(dec)
+		return val.AvailabilityZone.DecodeJSON(dec, strs)
 	case "instance":
-		return val.Instance.DecodeJSON(dec)
+		return val.Instance.DecodeJSON(dec, strs)
 	case "machine":
-		return val.Machine.DecodeJSON(dec)
+		return val.Machine.DecodeJSON(dec, strs)
 	case "project":
-		return val.Project.DecodeJSON(dec)
+		return val.Project.DecodeJSON(dec, strs)
 	case "provider":
-		return val.Provider.UnmarshalJSONFrom(dec)
+		return val.Provider.DecodeJSON(dec, strs)
 	case "region":
-		return val.Region.UnmarshalJSONFrom(dec)
+		return val.Region.DecodeJSON(dec, strs)
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -736,7 +736,7 @@ func (val *metadataCloudAccount) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataCloudAccount) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataCloudAccount) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -748,21 +748,21 @@ func (val *metadataCloudAccount) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataCloudAccount) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataCloudAccount) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -785,7 +785,7 @@ func (val *metadataCloudInstance) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataCloudInstance) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataCloudInstance) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -797,21 +797,21 @@ func (val *metadataCloudInstance) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataCloudInstance) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataCloudInstance) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -831,7 +831,7 @@ func (val *metadataCloudMachine) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataCloudMachine) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataCloudMachine) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -843,19 +843,19 @@ func (val *metadataCloudMachine) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataCloudMachine) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataCloudMachine) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -878,7 +878,7 @@ func (val *metadataCloudProject) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataCloudProject) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataCloudProject) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -890,21 +890,21 @@ func (val *metadataCloudProject) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataCloudProject) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataCloudProject) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -924,7 +924,7 @@ func (val *metadataCloudService) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataCloudService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataCloudService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -936,19 +936,19 @@ func (val *metadataCloudService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataCloudService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataCloudService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -999,7 +999,7 @@ func (val *metadataSystem) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataSystem) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataSystem) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1011,33 +1011,33 @@ func (val *metadataSystem) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataSystem) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataSystem) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "architecture":
-		return val.Architecture.UnmarshalJSONFrom(dec)
+		return val.Architecture.DecodeJSON(dec, strs)
 	case "configured_hostname":
-		return val.ConfiguredHostname.UnmarshalJSONFrom(dec)
+		return val.ConfiguredHostname.DecodeJSON(dec, strs)
 	case "container":
-		return val.Container.DecodeJSON(dec)
+		return val.Container.DecodeJSON(dec, strs)
 	case "detected_hostname":
-		return val.DetectedHostname.UnmarshalJSONFrom(dec)
+		return val.DetectedHostname.DecodeJSON(dec, strs)
 	case "hostname":
-		return val.DeprecatedHostname.UnmarshalJSONFrom(dec)
+		return val.DeprecatedHostname.DecodeJSON(dec, strs)
 	case "kubernetes":
-		return val.Kubernetes.DecodeJSON(dec)
+		return val.Kubernetes.DecodeJSON(dec, strs)
 	case "platform":
-		return val.Platform.UnmarshalJSONFrom(dec)
+		return val.Platform.DecodeJSON(dec, strs)
 	case "host_id":
-		return val.HostID.UnmarshalJSONFrom(dec)
+		return val.HostID.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1057,7 +1057,7 @@ func (val *metadataSystemContainer) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataSystemContainer) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataSystemContainer) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1069,19 +1069,19 @@ func (val *metadataSystemContainer) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataSystemContainer) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataSystemContainer) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1117,7 +1117,7 @@ func (val *metadataSystemKubernetes) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataSystemKubernetes) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataSystemKubernetes) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1129,23 +1129,23 @@ func (val *metadataSystemKubernetes) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataSystemKubernetes) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataSystemKubernetes) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "namespace":
-		return val.Namespace.UnmarshalJSONFrom(dec)
+		return val.Namespace.DecodeJSON(dec, strs)
 	case "node":
-		return val.Node.DecodeJSON(dec)
+		return val.Node.DecodeJSON(dec, strs)
 	case "pod":
-		return val.Pod.DecodeJSON(dec)
+		return val.Pod.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1165,7 +1165,7 @@ func (val *metadataSystemKubernetesNode) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataSystemKubernetesNode) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataSystemKubernetesNode) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1177,19 +1177,19 @@ func (val *metadataSystemKubernetesNode) DecodeJSON(dec *jsontext.Decoder) error
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataSystemKubernetesNode) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataSystemKubernetesNode) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1212,7 +1212,7 @@ func (val *metadataSystemKubernetesPod) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataSystemKubernetesPod) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataSystemKubernetesPod) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1224,21 +1224,21 @@ func (val *metadataSystemKubernetesPod) DecodeJSON(dec *jsontext.Decoder) error 
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataSystemKubernetesPod) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataSystemKubernetesPod) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "uid":
-		return val.UID.UnmarshalJSONFrom(dec)
+		return val.UID.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1278,7 +1278,7 @@ func (val *user) processNestedSource() error {
 	return nil
 }
 
-func (val *user) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *user) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1290,25 +1290,25 @@ func (val *user) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *user) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *user) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "domain":
-		return val.Domain.UnmarshalJSONFrom(dec)
+		return val.Domain.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "email":
-		return val.Email.UnmarshalJSONFrom(dec)
+		return val.Email.DecodeJSON(dec, strs)
 	case "username":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1333,7 +1333,7 @@ func (val *network) processNestedSource() error {
 	return nil
 }
 
-func (val *network) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *network) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1345,19 +1345,19 @@ func (val *network) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *network) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *network) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "connection":
-		return val.Connection.DecodeJSON(dec)
+		return val.Connection.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1377,7 +1377,7 @@ func (val *networkConnection) processNestedSource() error {
 	return nil
 }
 
-func (val *networkConnection) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *networkConnection) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1389,19 +1389,19 @@ func (val *networkConnection) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *networkConnection) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *networkConnection) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1424,7 +1424,7 @@ func (val *metadataProcess) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataProcess) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataProcess) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1436,25 +1436,25 @@ func (val *metadataProcess) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataProcess) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataProcess) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "argv":
-		return decoder.ReadStringSlice(dec, &val.Argv)
+		return decoder.ReadStringSlice(dec, strs, &val.Argv)
 	case "title":
-		return val.Title.UnmarshalJSONFrom(dec)
+		return val.Title.DecodeJSON(dec, strs)
 	case "pid":
 		return val.Pid.UnmarshalJSONFrom(dec)
 	case "ppid":
 		return val.Ppid.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1482,7 +1482,7 @@ func (val *errorRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *errorRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1494,19 +1494,19 @@ func (val *errorRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "error":
-		return val.Error.DecodeJSON(dec)
+		return val.Error.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1592,7 +1592,7 @@ func (val *errorEvent) processNestedSource() error {
 	return nil
 }
 
-func (val *errorEvent) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorEvent) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1604,37 +1604,37 @@ func (val *errorEvent) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorEvent) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorEvent) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "timestamp":
 		return val.Timestamp.UnmarshalJSONFrom(dec)
 	case "log":
-		return val.Log.DecodeJSON(dec)
+		return val.Log.DecodeJSON(dec, strs)
 	case "culprit":
-		return val.Culprit.UnmarshalJSONFrom(dec)
+		return val.Culprit.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, nil)
 	case "parent_id":
-		return val.ParentID.UnmarshalJSONFrom(dec)
+		return val.ParentID.DecodeJSON(dec, strs)
 	case "trace_id":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	case "transaction_id":
-		return val.TransactionID.UnmarshalJSONFrom(dec)
+		return val.TransactionID.DecodeJSON(dec, strs)
 	case "exception":
-		return val.Exception.DecodeJSON(dec)
+		return val.Exception.DecodeJSON(dec, strs)
 	case "transaction":
-		return val.Transaction.DecodeJSON(dec)
+		return val.Transaction.DecodeJSON(dec, strs)
 	case "context":
-		return val.Context.DecodeJSON(dec)
+		return val.Context.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1671,7 +1671,7 @@ func (val *errorLog) processNestedSource() error {
 	return nil
 }
 
-func (val *errorLog) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorLog) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1683,22 +1683,22 @@ func (val *errorLog) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorLog) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorLog) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "level":
-		return val.Level.UnmarshalJSONFrom(dec)
+		return val.Level.DecodeJSON(dec, strs)
 	case "logger_name":
-		return val.LoggerName.UnmarshalJSONFrom(dec)
+		return val.LoggerName.DecodeJSON(dec, strs)
 	case "message":
-		return val.Message.UnmarshalJSONFrom(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "param_message":
-		return val.ParamMessage.UnmarshalJSONFrom(dec)
+		return val.ParamMessage.DecodeJSON(dec, strs)
 	case "stacktrace":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -1711,14 +1711,14 @@ func (val *errorLog) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		}
 		for dec.PeekKind() != ']' {
 			val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
-			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec); err != nil {
+			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1738,7 +1738,7 @@ func (val *stacktraceFrame) processNestedSource() error {
 	return nil
 }
 
-func (val *stacktraceFrame) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *stacktraceFrame) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1750,32 +1750,32 @@ func (val *stacktraceFrame) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *stacktraceFrame) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *stacktraceFrame) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "vars":
-		return decoder.ReadMap(dec, &val.Vars)
+		return decoder.ReadMap(dec, strs, &val.Vars)
 	case "filename":
-		return val.Filename.UnmarshalJSONFrom(dec)
+		return val.Filename.DecodeJSON(dec, strs)
 	case "abs_path":
-		return val.AbsPath.UnmarshalJSONFrom(dec)
+		return val.AbsPath.DecodeJSON(dec, strs)
 	case "classname":
-		return val.Classname.UnmarshalJSONFrom(dec)
+		return val.Classname.DecodeJSON(dec, strs)
 	case "context_line":
-		return val.ContextLine.UnmarshalJSONFrom(dec)
+		return val.ContextLine.DecodeJSON(dec, strs)
 	case "function":
-		return val.Function.UnmarshalJSONFrom(dec)
+		return val.Function.DecodeJSON(dec, strs)
 	case "module":
-		return val.Module.UnmarshalJSONFrom(dec)
+		return val.Module.DecodeJSON(dec, strs)
 	case "post_context":
-		return decoder.ReadStringSlice(dec, &val.PostContext)
+		return decoder.ReadStringSlice(dec, strs, &val.PostContext)
 	case "pre_context":
-		return decoder.ReadStringSlice(dec, &val.PreContext)
+		return decoder.ReadStringSlice(dec, strs, &val.PreContext)
 	case "lineno":
 		return val.LineNumber.UnmarshalJSONFrom(dec)
 	case "colno":
@@ -1784,7 +1784,7 @@ func (val *stacktraceFrame) decodeJSONField(dec *jsontext.Decoder, name string) 
 		return val.LibraryFrame.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1840,7 +1840,7 @@ func (val *errorException) processNestedSource() error {
 	return nil
 }
 
-func (val *errorException) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorException) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1852,18 +1852,18 @@ func (val *errorException) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorException) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorException) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "attributes":
-		return decoder.ReadMap(dec, &val.Attributes)
+		return decoder.ReadMap(dec, strs, &val.Attributes)
 	case "code":
-		return val.Code.UnmarshalJSONFrom(dec)
+		return val.Code.DecodeJSON(dec, strs)
 	case "cause":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -1876,7 +1876,7 @@ func (val *errorException) decodeJSONField(dec *jsontext.Decoder, name string) e
 		}
 		for dec.PeekKind() != ']' {
 			val.Cause = append(val.Cause, errorException{})
-			if err := val.Cause[len(val.Cause)-1].DecodeJSON(dec); err != nil {
+			if err := val.Cause[len(val.Cause)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
@@ -1893,22 +1893,22 @@ func (val *errorException) decodeJSONField(dec *jsontext.Decoder, name string) e
 		}
 		for dec.PeekKind() != ']' {
 			val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
-			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec); err != nil {
+			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "message":
-		return val.Message.UnmarshalJSONFrom(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "module":
-		return val.Module.UnmarshalJSONFrom(dec)
+		return val.Module.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "handled":
 		return val.Handled.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1931,7 +1931,7 @@ func (val *errorTransactionRef) processNestedSource() error {
 	return nil
 }
 
-func (val *errorTransactionRef) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorTransactionRef) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1943,23 +1943,23 @@ func (val *errorTransactionRef) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorTransactionRef) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorTransactionRef) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "sampled":
 		return val.Sampled.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2045,7 +2045,7 @@ func (val *context) processNestedSource() error {
 	return nil
 }
 
-func (val *context) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *context) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2057,35 +2057,35 @@ func (val *context) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *context) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *context) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "custom":
-		return decoder.ReadMap(dec, &val.Custom)
+		return decoder.ReadMap(dec, strs, &val.Custom)
 	case "tags":
-		return decoder.ReadMap(dec, &val.Tags)
+		return decoder.ReadMap(dec, strs, &val.Tags)
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "cloud":
-		return val.Cloud.DecodeJSON(dec)
+		return val.Cloud.DecodeJSON(dec, strs)
 	case "user":
-		return val.User.DecodeJSON(dec)
+		return val.User.DecodeJSON(dec, strs)
 	case "page":
-		return val.Page.DecodeJSON(dec)
+		return val.Page.DecodeJSON(dec, strs)
 	case "request":
-		return val.Request.DecodeJSON(dec)
+		return val.Request.DecodeJSON(dec, strs)
 	case "message":
-		return val.Message.DecodeJSON(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "response":
-		return val.Response.DecodeJSON(dec)
+		return val.Response.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2170,7 +2170,7 @@ func (val *contextService) processNestedSource() error {
 	return nil
 }
 
-func (val *contextService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2182,39 +2182,39 @@ func (val *contextService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "agent":
-		return val.Agent.DecodeJSON(dec)
+		return val.Agent.DecodeJSON(dec, strs)
 	case "environment":
-		return val.Environment.UnmarshalJSONFrom(dec)
+		return val.Environment.DecodeJSON(dec, strs)
 	case "framework":
-		return val.Framework.DecodeJSON(dec)
+		return val.Framework.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "language":
-		return val.Language.DecodeJSON(dec)
+		return val.Language.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "node":
-		return val.Node.DecodeJSON(dec)
+		return val.Node.DecodeJSON(dec, strs)
 	case "origin":
-		return val.Origin.DecodeJSON(dec)
+		return val.Origin.DecodeJSON(dec, strs)
 	case "runtime":
-		return val.Runtime.DecodeJSON(dec)
+		return val.Runtime.DecodeJSON(dec, strs)
 	case "target":
-		return val.Target.DecodeJSON(dec)
+		return val.Target.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2240,7 +2240,7 @@ func (val *contextServiceAgent) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceAgent) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2252,23 +2252,23 @@ func (val *contextServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceAgent) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceAgent) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "ephemeral_id":
-		return val.EphemeralID.UnmarshalJSONFrom(dec)
+		return val.EphemeralID.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2291,7 +2291,7 @@ func (val *contextServiceFramework) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceFramework) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2303,21 +2303,21 @@ func (val *contextServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceFramework) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceFramework) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2340,7 +2340,7 @@ func (val *contextServiceLanguage) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceLanguage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2352,21 +2352,21 @@ func (val *contextServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceLanguage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceLanguage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2386,7 +2386,7 @@ func (val *contextServiceNode) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceNode) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceNode) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2398,19 +2398,19 @@ func (val *contextServiceNode) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceNode) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceNode) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "configured_name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2427,7 +2427,7 @@ func (val *contextServiceOrigin) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceOrigin) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceOrigin) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2439,23 +2439,23 @@ func (val *contextServiceOrigin) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceOrigin) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceOrigin) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2478,7 +2478,7 @@ func (val *contextServiceRuntime) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceRuntime) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2490,21 +2490,21 @@ func (val *contextServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceRuntime) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceRuntime) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2524,7 +2524,7 @@ func (val *contextServiceTarget) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceTarget) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceTarget) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2536,21 +2536,21 @@ func (val *contextServiceTarget) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceTarget) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceTarget) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2575,7 +2575,7 @@ func (val *contextCloud) processNestedSource() error {
 	return nil
 }
 
-func (val *contextCloud) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextCloud) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2587,19 +2587,19 @@ func (val *contextCloud) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextCloud) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextCloud) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "origin":
-		return val.Origin.DecodeJSON(dec)
+		return val.Origin.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2632,7 +2632,7 @@ func (val *contextCloudOrigin) processNestedSource() error {
 	return nil
 }
 
-func (val *contextCloudOrigin) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextCloudOrigin) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2644,25 +2644,25 @@ func (val *contextCloudOrigin) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextCloudOrigin) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextCloudOrigin) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "account":
-		return val.Account.DecodeJSON(dec)
+		return val.Account.DecodeJSON(dec, strs)
 	case "provider":
-		return val.Provider.UnmarshalJSONFrom(dec)
+		return val.Provider.DecodeJSON(dec, strs)
 	case "region":
-		return val.Region.UnmarshalJSONFrom(dec)
+		return val.Region.DecodeJSON(dec, strs)
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2679,7 +2679,7 @@ func (val *contextCloudOriginAccount) processNestedSource() error {
 	return nil
 }
 
-func (val *contextCloudOriginAccount) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextCloudOriginAccount) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2691,19 +2691,19 @@ func (val *contextCloudOriginAccount) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextCloudOriginAccount) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextCloudOriginAccount) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2720,7 +2720,7 @@ func (val *contextCloudOriginService) processNestedSource() error {
 	return nil
 }
 
-func (val *contextCloudOriginService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextCloudOriginService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2732,19 +2732,19 @@ func (val *contextCloudOriginService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextCloudOriginService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextCloudOriginService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2761,7 +2761,7 @@ func (val *contextPage) processNestedSource() error {
 	return nil
 }
 
-func (val *contextPage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextPage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2773,21 +2773,21 @@ func (val *contextPage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextPage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextPage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "referer":
-		return val.Referer.UnmarshalJSONFrom(dec)
+		return val.Referer.DecodeJSON(dec, strs)
 	case "url":
-		return val.URL.UnmarshalJSONFrom(dec)
+		return val.URL.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2836,7 +2836,7 @@ func (val *contextRequest) processNestedSource() error {
 	return nil
 }
 
-func (val *contextRequest) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextRequest) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2848,33 +2848,33 @@ func (val *contextRequest) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextRequest) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextRequest) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "cookies":
-		return decoder.ReadMap(dec, &val.Cookies)
+		return decoder.ReadMap(dec, strs, &val.Cookies)
 	case "env":
-		return decoder.ReadMap(dec, &val.Env)
+		return decoder.ReadMap(dec, strs, &val.Env)
 	case "body":
-		return val.Body.UnmarshalJSONFrom(dec)
+		return val.Body.DecodeJSON(dec, strs)
 	case "headers":
-		return val.Headers.UnmarshalJSONFrom(dec)
+		return val.Headers.DecodeJSON(dec, strs)
 	case "url":
-		return val.URL.DecodeJSON(dec)
+		return val.URL.DecodeJSON(dec, strs)
 	case "http_version":
-		return val.HTTPVersion.UnmarshalJSONFrom(dec)
+		return val.HTTPVersion.DecodeJSON(dec, strs)
 	case "method":
-		return val.Method.UnmarshalJSONFrom(dec)
+		return val.Method.DecodeJSON(dec, strs)
 	case "socket":
-		return val.Socket.DecodeJSON(dec)
+		return val.Socket.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2929,7 +2929,7 @@ func (val *contextRequestURL) processNestedSource() error {
 	return nil
 }
 
-func (val *contextRequestURL) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextRequestURL) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2941,33 +2941,33 @@ func (val *contextRequestURL) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextRequestURL) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextRequestURL) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "port":
-		return val.Port.UnmarshalJSONFrom(dec)
+		return val.Port.DecodeJSON(dec, strs)
 	case "full":
-		return val.Full.UnmarshalJSONFrom(dec)
+		return val.Full.DecodeJSON(dec, strs)
 	case "hash":
-		return val.Hash.UnmarshalJSONFrom(dec)
+		return val.Hash.DecodeJSON(dec, strs)
 	case "hostname":
-		return val.Hostname.UnmarshalJSONFrom(dec)
+		return val.Hostname.DecodeJSON(dec, strs)
 	case "pathname":
-		return val.Path.UnmarshalJSONFrom(dec)
+		return val.Path.DecodeJSON(dec, strs)
 	case "protocol":
-		return val.Protocol.UnmarshalJSONFrom(dec)
+		return val.Protocol.DecodeJSON(dec, strs)
 	case "raw":
-		return val.Raw.UnmarshalJSONFrom(dec)
+		return val.Raw.DecodeJSON(dec, strs)
 	case "search":
-		return val.Search.UnmarshalJSONFrom(dec)
+		return val.Search.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2984,7 +2984,7 @@ func (val *contextRequestSocket) processNestedSource() error {
 	return nil
 }
 
-func (val *contextRequestSocket) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextRequestSocket) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2996,21 +2996,21 @@ func (val *contextRequestSocket) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextRequestSocket) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextRequestSocket) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "remote_address":
-		return val.RemoteAddress.UnmarshalJSONFrom(dec)
+		return val.RemoteAddress.DecodeJSON(dec, strs)
 	case "encrypted":
 		return val.Encrypted.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3043,7 +3043,7 @@ func (val *contextMessage) processNestedSource() error {
 	return nil
 }
 
-func (val *contextMessage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextMessage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3055,27 +3055,27 @@ func (val *contextMessage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextMessage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextMessage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "headers":
-		return val.Headers.UnmarshalJSONFrom(dec)
+		return val.Headers.DecodeJSON(dec, strs)
 	case "body":
-		return val.Body.UnmarshalJSONFrom(dec)
+		return val.Body.DecodeJSON(dec, strs)
 	case "queue":
-		return val.Queue.DecodeJSON(dec)
+		return val.Queue.DecodeJSON(dec, strs)
 	case "routing_key":
-		return val.RoutingKey.UnmarshalJSONFrom(dec)
+		return val.RoutingKey.DecodeJSON(dec, strs)
 	case "age":
-		return val.Age.DecodeJSON(dec)
+		return val.Age.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3095,7 +3095,7 @@ func (val *contextMessageQueue) processNestedSource() error {
 	return nil
 }
 
-func (val *contextMessageQueue) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextMessageQueue) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3107,19 +3107,19 @@ func (val *contextMessageQueue) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextMessageQueue) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextMessageQueue) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3136,7 +3136,7 @@ func (val *contextMessageAge) processNestedSource() error {
 	return nil
 }
 
-func (val *contextMessageAge) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextMessageAge) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3148,19 +3148,19 @@ func (val *contextMessageAge) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextMessageAge) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextMessageAge) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "ms":
 		return val.Milliseconds.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3177,7 +3177,7 @@ func (val *contextResponse) processNestedSource() error {
 	return nil
 }
 
-func (val *contextResponse) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextResponse) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3189,16 +3189,16 @@ func (val *contextResponse) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextResponse) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextResponse) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "headers":
-		return val.Headers.UnmarshalJSONFrom(dec)
+		return val.Headers.DecodeJSON(dec, strs)
 	case "status_code":
 		return val.StatusCode.UnmarshalJSONFrom(dec)
 	case "transfer_size":
@@ -3213,7 +3213,7 @@ func (val *contextResponse) decodeJSONField(dec *jsontext.Decoder, name string) 
 		return val.HeadersSent.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3241,7 +3241,7 @@ func (val *metricsetRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3253,19 +3253,19 @@ func (val *metricsetRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "metricset":
-		return val.Metricset.DecodeJSON(dec)
+		return val.Metricset.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3338,7 +3338,7 @@ func (val *metricset) processNestedSource() error {
 	return nil
 }
 
-func (val *metricset) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricset) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3350,13 +3350,13 @@ func (val *metricset) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricset) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricset) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "timestamp":
 		return val.Timestamp.UnmarshalJSONFrom(dec)
@@ -3371,34 +3371,29 @@ func (val *metricset) decodeJSONField(dec *jsontext.Decoder, name string) error 
 			val.Samples = make(map[string]metricsetSampleValue)
 		}
 		for {
-			name, err := dec.ReadToken()
-			if err != nil {
+			key, ok, err := decoder.ReadName(dec, strs)
+			if !ok {
 				return err
 			}
-			if name.Kind() == '}' {
-				return nil
-			}
-			// A Token is invalidated by the next call to the decoder.
-			key := name.String()
 			var elem metricsetSampleValue
-			if err := elem.DecodeJSON(dec); err != nil {
+			if err := elem.DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 			val.Samples[key] = elem
 		}
 	case "span":
-		return val.Span.DecodeJSON(dec)
+		return val.Span.DecodeJSON(dec, strs)
 	case "tags":
-		return decoder.ReadMap(dec, &val.Tags)
+		return decoder.ReadMap(dec, strs, &val.Tags)
 	case "transaction":
-		return val.Transaction.DecodeJSON(dec)
+		return val.Transaction.DecodeJSON(dec, strs)
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "faas":
-		return val.FAAS.DecodeJSON(dec)
+		return val.FAAS.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3428,7 +3423,7 @@ func (val *metricsetSampleValue) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetSampleValue) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetSampleValue) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3440,18 +3435,18 @@ func (val *metricsetSampleValue) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetSampleValue) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetSampleValue) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "unit":
-		return val.Unit.UnmarshalJSONFrom(dec)
+		return val.Unit.DecodeJSON(dec, strs)
 	case "values":
 		return decoder.ReadFloat64Slice(dec, &val.Values)
 	case "counts":
@@ -3460,7 +3455,7 @@ func (val *metricsetSampleValue) decodeJSONField(dec *jsontext.Decoder, name str
 		return val.Value.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3483,7 +3478,7 @@ func (val *metricsetSpanRef) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetSpanRef) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetSpanRef) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3495,21 +3490,21 @@ func (val *metricsetSpanRef) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetSpanRef) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetSpanRef) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "subtype":
-		return val.Subtype.UnmarshalJSONFrom(dec)
+		return val.Subtype.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3532,7 +3527,7 @@ func (val *metricsetTransactionRef) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetTransactionRef) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetTransactionRef) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3544,21 +3539,21 @@ func (val *metricsetTransactionRef) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetTransactionRef) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetTransactionRef) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3581,7 +3576,7 @@ func (val *metricsetServiceRef) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetServiceRef) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetServiceRef) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3593,21 +3588,21 @@ func (val *metricsetServiceRef) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetServiceRef) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetServiceRef) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3632,7 +3627,7 @@ func (val *faas) processNestedSource() error {
 	return nil
 }
 
-func (val *faas) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *faas) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3644,29 +3639,29 @@ func (val *faas) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *faas) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *faas) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "execution":
-		return val.Execution.UnmarshalJSONFrom(dec)
+		return val.Execution.DecodeJSON(dec, strs)
 	case "trigger":
-		return val.Trigger.DecodeJSON(dec)
+		return val.Trigger.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "version":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	case "coldstart":
 		return val.Coldstart.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3683,7 +3678,7 @@ func (val *trigger) processNestedSource() error {
 	return nil
 }
 
-func (val *trigger) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *trigger) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3695,21 +3690,21 @@ func (val *trigger) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *trigger) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *trigger) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "request_id":
-		return val.RequestID.UnmarshalJSONFrom(dec)
+		return val.RequestID.DecodeJSON(dec, nil)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3737,7 +3732,7 @@ func (val *spanRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *spanRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3749,19 +3744,19 @@ func (val *spanRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "span":
-		return val.Span.DecodeJSON(dec)
+		return val.Span.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3883,7 +3878,7 @@ func (val *span) processNestedSource() error {
 	return nil
 }
 
-func (val *span) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *span) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -3895,32 +3890,32 @@ func (val *span) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *span) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "timestamp":
 		return val.Timestamp.UnmarshalJSONFrom(dec)
 	case "otel":
-		return val.OTel.DecodeJSON(dec)
+		return val.OTel.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, nil)
 	case "trace_id":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	case "action":
-		return val.Action.UnmarshalJSONFrom(dec)
+		return val.Action.DecodeJSON(dec, strs)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "outcome":
-		return val.Outcome.UnmarshalJSONFrom(dec)
+		return val.Outcome.DecodeJSON(dec, strs)
 	case "child_ids":
-		return decoder.ReadStringSlice(dec, &val.ChildIDs)
+		return decoder.ReadStringSlice(dec, nil, &val.ChildIDs)
 	case "parent_id":
-		return val.ParentID.UnmarshalJSONFrom(dec)
+		return val.ParentID.DecodeJSON(dec, strs)
 	case "links":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -3933,7 +3928,7 @@ func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		}
 		for dec.PeekKind() != ']' {
 			val.Links = append(val.Links, spanLink{})
-			if err := val.Links[len(val.Links)-1].DecodeJSON(dec); err != nil {
+			if err := val.Links[len(val.Links)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
@@ -3950,21 +3945,21 @@ func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		}
 		for dec.PeekKind() != ']' {
 			val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
-			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec); err != nil {
+			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "subtype":
-		return val.Subtype.UnmarshalJSONFrom(dec)
+		return val.Subtype.DecodeJSON(dec, strs)
 	case "transaction_id":
-		return val.TransactionID.UnmarshalJSONFrom(dec)
+		return val.TransactionID.DecodeJSON(dec, strs)
 	case "composite":
-		return val.Composite.DecodeJSON(dec)
+		return val.Composite.DecodeJSON(dec, strs)
 	case "context":
-		return val.Context.DecodeJSON(dec)
+		return val.Context.DecodeJSON(dec, strs)
 	case "start":
 		return val.Start.UnmarshalJSONFrom(dec)
 	case "sample_rate":
@@ -3975,7 +3970,7 @@ func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		return val.Sync.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -3992,7 +3987,7 @@ func (val *otel) processNestedSource() error {
 	return nil
 }
 
-func (val *otel) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *otel) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4004,21 +3999,21 @@ func (val *otel) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *otel) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *otel) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "attributes":
-		return decoder.ReadMap(dec, &val.Attributes)
+		return decoder.ReadMap(dec, strs, &val.Attributes)
 	case "span_kind":
-		return val.SpanKind.UnmarshalJSONFrom(dec)
+		return val.SpanKind.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4047,7 +4042,7 @@ func (val *spanLink) processNestedSource() error {
 	return nil
 }
 
-func (val *spanLink) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanLink) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4059,21 +4054,21 @@ func (val *spanLink) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanLink) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanLink) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "span_id":
-		return val.SpanID.UnmarshalJSONFrom(dec)
+		return val.SpanID.DecodeJSON(dec, nil)
 	case "trace_id":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4105,7 +4100,7 @@ func (val *spanComposite) processNestedSource() error {
 	return nil
 }
 
-func (val *spanComposite) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanComposite) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4117,23 +4112,23 @@ func (val *spanComposite) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanComposite) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanComposite) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "compression_strategy":
-		return val.CompressionStrategy.UnmarshalJSONFrom(dec)
+		return val.CompressionStrategy.DecodeJSON(dec, strs)
 	case "count":
 		return val.Count.UnmarshalJSONFrom(dec)
 	case "sum":
 		return val.Sum.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4203,7 +4198,7 @@ func (val *spanContext) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContext) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContext) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4215,29 +4210,29 @@ func (val *spanContext) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContext) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContext) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "tags":
-		return decoder.ReadMap(dec, &val.Tags)
+		return decoder.ReadMap(dec, strs, &val.Tags)
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "message":
-		return val.Message.DecodeJSON(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "db":
-		return val.Database.DecodeJSON(dec)
+		return val.Database.DecodeJSON(dec, strs)
 	case "destination":
-		return val.Destination.DecodeJSON(dec)
+		return val.Destination.DecodeJSON(dec, strs)
 	case "http":
-		return val.HTTP.DecodeJSON(dec)
+		return val.HTTP.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4257,7 +4252,7 @@ func (val *spanContextDatabase) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextDatabase) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextDatabase) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4269,29 +4264,29 @@ func (val *spanContextDatabase) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextDatabase) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextDatabase) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "instance":
-		return val.Instance.UnmarshalJSONFrom(dec)
+		return val.Instance.DecodeJSON(dec, strs)
 	case "link":
-		return val.Link.UnmarshalJSONFrom(dec)
+		return val.Link.DecodeJSON(dec, strs)
 	case "statement":
-		return val.Statement.UnmarshalJSONFrom(dec)
+		return val.Statement.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "user":
-		return val.User.UnmarshalJSONFrom(dec)
+		return val.User.DecodeJSON(dec, strs)
 	case "rows_affected":
 		return val.RowsAffected.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4319,7 +4314,7 @@ func (val *spanContextDestination) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextDestination) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextDestination) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4331,23 +4326,23 @@ func (val *spanContextDestination) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextDestination) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextDestination) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "service":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "address":
-		return val.Address.UnmarshalJSONFrom(dec)
+		return val.Address.DecodeJSON(dec, strs)
 	case "port":
 		return val.Port.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4376,7 +4371,7 @@ func (val *spanContextDestinationService) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextDestinationService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextDestinationService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4388,23 +4383,23 @@ func (val *spanContextDestinationService) DecodeJSON(dec *jsontext.Decoder) erro
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextDestinationService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextDestinationService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "resource":
-		return val.Resource.UnmarshalJSONFrom(dec)
+		return val.Resource.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4440,7 +4435,7 @@ func (val *spanContextHTTP) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextHTTP) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextHTTP) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4452,27 +4447,27 @@ func (val *spanContextHTTP) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextHTTP) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextHTTP) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "request":
-		return val.Request.DecodeJSON(dec)
+		return val.Request.DecodeJSON(dec, strs)
 	case "method":
-		return val.Method.UnmarshalJSONFrom(dec)
+		return val.Method.DecodeJSON(dec, strs)
 	case "url":
-		return val.URL.UnmarshalJSONFrom(dec)
+		return val.URL.DecodeJSON(dec, strs)
 	case "response":
-		return val.Response.DecodeJSON(dec)
+		return val.Response.DecodeJSON(dec, strs)
 	case "status_code":
 		return val.StatusCode.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4489,7 +4484,7 @@ func (val *spanContextHTTPRequest) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextHTTPRequest) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextHTTPRequest) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4501,21 +4496,21 @@ func (val *spanContextHTTPRequest) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextHTTPRequest) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextHTTPRequest) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "body":
-		return val.Body.UnmarshalJSONFrom(dec)
+		return val.Body.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4532,7 +4527,7 @@ func (val *spanContextHTTPResponse) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextHTTPResponse) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextHTTPResponse) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4544,16 +4539,16 @@ func (val *spanContextHTTPResponse) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextHTTPResponse) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextHTTPResponse) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "headers":
-		return val.Headers.UnmarshalJSONFrom(dec)
+		return val.Headers.DecodeJSON(dec, strs)
 	case "decoded_body_size":
 		return val.DecodedBodySize.UnmarshalJSONFrom(dec)
 	case "encoded_body_size":
@@ -4564,7 +4559,7 @@ func (val *spanContextHTTPResponse) decodeJSONField(dec *jsontext.Decoder, name 
 		return val.TransferSize.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4592,7 +4587,7 @@ func (val *transactionRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4604,19 +4599,19 @@ func (val *transactionRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "transaction":
-		return val.Transaction.DecodeJSON(dec)
+		return val.Transaction.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4753,7 +4748,7 @@ func (val *transaction) processNestedSource() error {
 	return nil
 }
 
-func (val *transaction) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transaction) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4765,20 +4760,20 @@ func (val *transaction) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transaction) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "marks":
-		return val.Marks.DecodeJSON(dec)
+		return val.Marks.DecodeJSON(dec, strs)
 	case "timestamp":
 		return val.Timestamp.UnmarshalJSONFrom(dec)
 	case "otel":
-		return val.OTel.DecodeJSON(dec)
+		return val.OTel.DecodeJSON(dec, strs)
 	case "links":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -4791,23 +4786,23 @@ func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) erro
 		}
 		for dec.PeekKind() != ']' {
 			val.Links = append(val.Links, spanLink{})
-			if err := val.Links[len(val.Links)-1].DecodeJSON(dec); err != nil {
+			if err := val.Links[len(val.Links)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "trace_id":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, nil)
 	case "parent_id":
-		return val.ParentID.UnmarshalJSONFrom(dec)
+		return val.ParentID.DecodeJSON(dec, nil)
 	case "name":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "type":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "result":
-		return val.Result.UnmarshalJSONFrom(dec)
+		return val.Result.DecodeJSON(dec, strs)
 	case "dropped_spans_stats":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -4820,23 +4815,23 @@ func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) erro
 		}
 		for dec.PeekKind() != ']' {
 			val.DroppedSpanStats = append(val.DroppedSpanStats, transactionDroppedSpanStats{})
-			if err := val.DroppedSpanStats[len(val.DroppedSpanStats)-1].DecodeJSON(dec); err != nil {
+			if err := val.DroppedSpanStats[len(val.DroppedSpanStats)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "outcome":
-		return val.Outcome.UnmarshalJSONFrom(dec)
+		return val.Outcome.DecodeJSON(dec, strs)
 	case "faas":
-		return val.FAAS.DecodeJSON(dec)
+		return val.FAAS.DecodeJSON(dec, strs)
 	case "session":
-		return val.Session.DecodeJSON(dec)
+		return val.Session.DecodeJSON(dec, strs)
 	case "context":
-		return val.Context.DecodeJSON(dec)
+		return val.Context.DecodeJSON(dec, strs)
 	case "experience":
-		return val.UserExperience.DecodeJSON(dec)
+		return val.UserExperience.DecodeJSON(dec, strs)
 	case "span_count":
-		return val.SpanCount.DecodeJSON(dec)
+		return val.SpanCount.DecodeJSON(dec, strs)
 	case "sample_rate":
 		return val.SampleRate.UnmarshalJSONFrom(dec)
 	case "duration":
@@ -4845,7 +4840,7 @@ func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) erro
 		return val.Sampled.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4915,7 +4910,7 @@ func (val *transactionDroppedSpanStats) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionDroppedSpanStats) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionDroppedSpanStats) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4927,27 +4922,27 @@ func (val *transactionDroppedSpanStats) DecodeJSON(dec *jsontext.Decoder) error 
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionDroppedSpanStats) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionDroppedSpanStats) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "destination_service_resource":
-		return val.DestinationServiceResource.UnmarshalJSONFrom(dec)
+		return val.DestinationServiceResource.DecodeJSON(dec, strs)
 	case "service_target_type":
-		return val.ServiceTargetType.UnmarshalJSONFrom(dec)
+		return val.ServiceTargetType.DecodeJSON(dec, strs)
 	case "service_target_name":
-		return val.ServiceTargetName.UnmarshalJSONFrom(dec)
+		return val.ServiceTargetName.DecodeJSON(dec, strs)
 	case "outcome":
-		return val.Outcome.UnmarshalJSONFrom(dec)
+		return val.Outcome.DecodeJSON(dec, strs)
 	case "duration":
-		return val.Duration.DecodeJSON(dec)
+		return val.Duration.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -4975,7 +4970,7 @@ func (val *transactionDroppedSpansDuration) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionDroppedSpansDuration) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionDroppedSpansDuration) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -4987,21 +4982,21 @@ func (val *transactionDroppedSpansDuration) DecodeJSON(dec *jsontext.Decoder) er
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionDroppedSpansDuration) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionDroppedSpansDuration) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "count":
 		return val.Count.UnmarshalJSONFrom(dec)
 	case "sum":
-		return val.Sum.DecodeJSON(dec)
+		return val.Sum.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5021,7 +5016,7 @@ func (val *transactionDroppedSpansDurationSum) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionDroppedSpansDurationSum) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionDroppedSpansDurationSum) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5033,19 +5028,19 @@ func (val *transactionDroppedSpansDurationSum) DecodeJSON(dec *jsontext.Decoder)
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionDroppedSpansDurationSum) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionDroppedSpansDurationSum) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "us":
 		return val.Us.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5071,7 +5066,7 @@ func (val *transactionSession) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionSession) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionSession) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5083,21 +5078,21 @@ func (val *transactionSession) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionSession) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionSession) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "sequence":
 		return val.Sequence.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5131,7 +5126,7 @@ func (val *transactionUserExperience) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionUserExperience) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionUserExperience) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5143,25 +5138,25 @@ func (val *transactionUserExperience) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionUserExperience) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionUserExperience) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "cls":
 		return val.CumulativeLayoutShift.UnmarshalJSONFrom(dec)
 	case "fid":
 		return val.FirstInputDelay.UnmarshalJSONFrom(dec)
 	case "longtask":
-		return val.Longtask.DecodeJSON(dec)
+		return val.Longtask.DecodeJSON(dec, strs)
 	case "tbt":
 		return val.TotalBlockingTime.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5196,7 +5191,7 @@ func (val *longtaskMetrics) processNestedSource() error {
 	return nil
 }
 
-func (val *longtaskMetrics) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *longtaskMetrics) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5208,13 +5203,13 @@ func (val *longtaskMetrics) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *longtaskMetrics) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *longtaskMetrics) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "count":
 		return val.Count.UnmarshalJSONFrom(dec)
@@ -5224,7 +5219,7 @@ func (val *longtaskMetrics) decodeJSONField(dec *jsontext.Decoder, name string) 
 		return val.Sum.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5244,7 +5239,7 @@ func (val *transactionSpanCount) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionSpanCount) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionSpanCount) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5256,13 +5251,13 @@ func (val *transactionSpanCount) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionSpanCount) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionSpanCount) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "dropped":
 		return val.Dropped.UnmarshalJSONFrom(dec)
@@ -5270,7 +5265,7 @@ func (val *transactionSpanCount) decodeJSONField(dec *jsontext.Decoder, name str
 		return val.Started.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5298,7 +5293,7 @@ func (val *logRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *logRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *logRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5310,19 +5305,19 @@ func (val *logRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *logRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *logRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "log":
-		return val.Log.DecodeJSON(dec)
+		return val.Log.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5409,7 +5404,7 @@ func (val *log) processNestedSource() error {
 	return nil
 }
 
-func (val *log) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *log) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5421,69 +5416,69 @@ func (val *log) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *log) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *log) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "labels":
-		return decoder.ReadMap(dec, &val.Labels)
+		return decoder.ReadMap(dec, strs, &val.Labels)
 	case "@timestamp":
 		return val.Timestamp.UnmarshalJSONFrom(dec)
 	case "service":
-		return decoder.ReadMap(dec, &val.EcsLogServiceFields.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.EcsLogServiceFields.NestedStruct)
 	case "service.name":
-		return val.EcsLogServiceFields.ServiceName.UnmarshalJSONFrom(dec)
+		return val.EcsLogServiceFields.ServiceName.DecodeJSON(dec, strs)
 	case "service.version":
-		return val.EcsLogServiceFields.ServiceVersion.UnmarshalJSONFrom(dec)
+		return val.EcsLogServiceFields.ServiceVersion.DecodeJSON(dec, strs)
 	case "service.environment":
-		return val.EcsLogServiceFields.ServiceEnvironment.UnmarshalJSONFrom(dec)
+		return val.EcsLogServiceFields.ServiceEnvironment.DecodeJSON(dec, strs)
 	case "service.node.name":
-		return val.EcsLogServiceFields.ServiceNodeName.UnmarshalJSONFrom(dec)
+		return val.EcsLogServiceFields.ServiceNodeName.DecodeJSON(dec, strs)
 	case "error":
-		return decoder.ReadMap(dec, &val.EcsLogErrorFields.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.EcsLogErrorFields.NestedStruct)
 	case "error.type":
-		return val.EcsLogErrorFields.ErrorType.UnmarshalJSONFrom(dec)
+		return val.EcsLogErrorFields.ErrorType.DecodeJSON(dec, strs)
 	case "error.message":
-		return val.EcsLogErrorFields.ErrorMessage.UnmarshalJSONFrom(dec)
+		return val.EcsLogErrorFields.ErrorMessage.DecodeJSON(dec, strs)
 	case "error.stack_trace":
-		return val.EcsLogErrorFields.ErrorStacktrace.UnmarshalJSONFrom(dec)
+		return val.EcsLogErrorFields.ErrorStacktrace.DecodeJSON(dec, strs)
 	case "event":
-		return decoder.ReadMap(dec, &val.EcsLogEventFields.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.EcsLogEventFields.NestedStruct)
 	case "event.dataset":
-		return val.EcsLogEventFields.EventDataset.UnmarshalJSONFrom(dec)
+		return val.EcsLogEventFields.EventDataset.DecodeJSON(dec, strs)
 	case "process":
-		return decoder.ReadMap(dec, &val.EcsLogProcessFields.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.EcsLogProcessFields.NestedStruct)
 	case "process.thread.name":
-		return val.EcsLogProcessFields.ProcessThreadName.UnmarshalJSONFrom(dec)
+		return val.EcsLogProcessFields.ProcessThreadName.DecodeJSON(dec, strs)
 	case "trace.id":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	case "transaction.id":
-		return val.TransactionID.UnmarshalJSONFrom(dec)
+		return val.TransactionID.DecodeJSON(dec, strs)
 	case "span.id":
-		return val.SpanID.UnmarshalJSONFrom(dec)
+		return val.SpanID.DecodeJSON(dec, nil)
 	case "message":
-		return val.Message.UnmarshalJSONFrom(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "faas":
-		return val.FAAS.DecodeJSON(dec)
+		return val.FAAS.DecodeJSON(dec, strs)
 	case "log":
-		return decoder.ReadMap(dec, &val.EcsLogLogFields.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.EcsLogLogFields.NestedStruct)
 	case "log.level":
-		return val.EcsLogLogFields.Level.UnmarshalJSONFrom(dec)
+		return val.EcsLogLogFields.Level.DecodeJSON(dec, strs)
 	case "log.logger":
-		return val.EcsLogLogFields.Logger.UnmarshalJSONFrom(dec)
+		return val.EcsLogLogFields.Logger.DecodeJSON(dec, strs)
 	case "log.origin.file.name":
-		return val.EcsLogLogFields.OriginFileName.UnmarshalJSONFrom(dec)
+		return val.EcsLogLogFields.OriginFileName.DecodeJSON(dec, strs)
 	case "log.origin.function":
-		return val.EcsLogLogFields.OriginFunction.UnmarshalJSONFrom(dec)
+		return val.EcsLogLogFields.OriginFunction.DecodeJSON(dec, strs)
 	case "log.origin.file.line":
 		return val.EcsLogLogFields.OriginFileLine.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5529,7 +5524,7 @@ func (val *EcsLogServiceFields) processNestedSource() error {
 	return nil
 }
 
-func (val *EcsLogServiceFields) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *EcsLogServiceFields) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5541,27 +5536,27 @@ func (val *EcsLogServiceFields) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *EcsLogServiceFields) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *EcsLogServiceFields) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "service":
-		return decoder.ReadMap(dec, &val.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.NestedStruct)
 	case "service.name":
-		return val.ServiceName.UnmarshalJSONFrom(dec)
+		return val.ServiceName.DecodeJSON(dec, strs)
 	case "service.version":
-		return val.ServiceVersion.UnmarshalJSONFrom(dec)
+		return val.ServiceVersion.DecodeJSON(dec, strs)
 	case "service.environment":
-		return val.ServiceEnvironment.UnmarshalJSONFrom(dec)
+		return val.ServiceEnvironment.DecodeJSON(dec, strs)
 	case "service.node.name":
-		return val.ServiceNodeName.UnmarshalJSONFrom(dec)
+		return val.ServiceNodeName.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5590,7 +5585,7 @@ func (val *EcsLogErrorFields) processNestedSource() error {
 	return nil
 }
 
-func (val *EcsLogErrorFields) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *EcsLogErrorFields) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5602,25 +5597,25 @@ func (val *EcsLogErrorFields) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *EcsLogErrorFields) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *EcsLogErrorFields) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "error":
-		return decoder.ReadMap(dec, &val.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.NestedStruct)
 	case "error.type":
-		return val.ErrorType.UnmarshalJSONFrom(dec)
+		return val.ErrorType.DecodeJSON(dec, strs)
 	case "error.message":
-		return val.ErrorMessage.UnmarshalJSONFrom(dec)
+		return val.ErrorMessage.DecodeJSON(dec, strs)
 	case "error.stack_trace":
-		return val.ErrorStacktrace.UnmarshalJSONFrom(dec)
+		return val.ErrorStacktrace.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5646,7 +5641,7 @@ func (val *EcsLogEventFields) processNestedSource() error {
 	return nil
 }
 
-func (val *EcsLogEventFields) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *EcsLogEventFields) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5658,21 +5653,21 @@ func (val *EcsLogEventFields) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *EcsLogEventFields) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *EcsLogEventFields) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "event":
-		return decoder.ReadMap(dec, &val.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.NestedStruct)
 	case "event.dataset":
-		return val.EventDataset.UnmarshalJSONFrom(dec)
+		return val.EventDataset.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5700,7 +5695,7 @@ func (val *EcsLogProcessFields) processNestedSource() error {
 	return nil
 }
 
-func (val *EcsLogProcessFields) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *EcsLogProcessFields) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5712,21 +5707,21 @@ func (val *EcsLogProcessFields) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *EcsLogProcessFields) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *EcsLogProcessFields) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "process":
-		return decoder.ReadMap(dec, &val.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.NestedStruct)
 	case "process.thread.name":
-		return val.ProcessThreadName.UnmarshalJSONFrom(dec)
+		return val.ProcessThreadName.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -5785,7 +5780,7 @@ func (val *EcsLogLogFields) processNestedSource() error {
 	return nil
 }
 
-func (val *EcsLogLogFields) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *EcsLogLogFields) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -5797,29 +5792,29 @@ func (val *EcsLogLogFields) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *EcsLogLogFields) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *EcsLogLogFields) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "log":
-		return decoder.ReadMap(dec, &val.NestedStruct)
+		return decoder.ReadMap(dec, strs, &val.NestedStruct)
 	case "log.level":
-		return val.Level.UnmarshalJSONFrom(dec)
+		return val.Level.DecodeJSON(dec, strs)
 	case "log.logger":
-		return val.Logger.UnmarshalJSONFrom(dec)
+		return val.Logger.DecodeJSON(dec, strs)
 	case "log.origin.file.name":
-		return val.OriginFileName.UnmarshalJSONFrom(dec)
+		return val.OriginFileName.DecodeJSON(dec, strs)
 	case "log.origin.function":
-		return val.OriginFunction.UnmarshalJSONFrom(dec)
+		return val.OriginFunction.DecodeJSON(dec, strs)
 	case "log.origin.file.line":
 		return val.OriginFileLine.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }

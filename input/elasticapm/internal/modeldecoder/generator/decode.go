@@ -42,6 +42,10 @@ type decodeField struct {
 // from the next JSON value of a jsontext.Decoder; and a `decodeJSONField`
 // method decoding the value of a single named object member.
 //
+// Decoded strings are interned in a decoder.StringCache, except for fields
+// tagged with `intern:"false"`, which is meant for values that are not
+// expected to be repeated, such as the ID of an event.
+//
 // Member names are matched like encoding/json does: by exact match, falling
 // back to a case-insensitive match. Unknown members are skipped, and a null
 // value leaves the target untouched.
@@ -56,7 +60,7 @@ func (g *CodeGenerator) generateDecode(structTyp structType) error {
 		return err
 	}
 	fmt.Fprintf(&g.buf, `
-func (val *%[1]s) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *%[1]s) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -68,13 +72,13 @@ func (val *%[1]s) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *%[1]s) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *%[1]s) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 `, structTyp.name)
 	seen := make(map[string]struct{})
@@ -92,7 +96,7 @@ func (val *%[1]s) decodeJSONField(dec *jsontext.Decoder, name string) error {
 	fmt.Fprint(&g.buf, `
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -127,19 +131,29 @@ func (g *CodeGenerator) decodeFields(structTyp structType, selector string) ([]d
 }
 
 func (g *CodeGenerator) generateDecodeField(f decodeField) error {
-	// elemDecode returns the method for decoding into a value of
+	// strs is the decoder.StringCache that strings are interned in.
+	strs := "strs"
+	if f.tag.Get("intern") == "false" {
+		strs = "nil"
+	}
+	// elemDecode returns the method call for decoding into a value of
 	// the given type, if it is a nullable type or a custom struct.
 	elemDecode := func(typ types.Type) (string, bool) {
 		if named, ok := typ.(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == nullablePkg {
-			return "UnmarshalJSONFrom", true
+			switch named.Obj().Name() {
+			case "String", "Interface", "HTTPHeader":
+				// types holding strings
+				return decodeMethod + "(dec, " + strs + ")", true
+			}
+			return "UnmarshalJSONFrom(dec)", true
 		}
 		if _, ok := g.customStruct(typ); ok {
-			return decodeMethod, true
+			return decodeMethod + "(dec, " + strs + ")", true
 		}
 		return "", false
 	}
 	if method, ok := elemDecode(f.Type()); ok {
-		fmt.Fprintf(&g.buf, "return %s.%s(dec)\n", f.selector, method)
+		fmt.Fprintf(&g.buf, "return %s.%s\n", f.selector, method)
 		return nil
 	}
 	switch typ := f.Type().Underlying().(type) {
@@ -158,7 +172,7 @@ if %[1]s = %[1]s[:0]; %[1]s == nil {
 }
 for dec.PeekKind() != ']' {
 	%[1]s = append(%[1]s, %[2]s{})
-	if err := %[1]s[len(%[1]s)-1].%[3]s(dec); err != nil {
+	if err := %[1]s[len(%[1]s)-1].%[3]s; err != nil {
 		return err
 	}
 }
@@ -169,7 +183,7 @@ return decoder.ReadEnd(dec)
 		if basic, ok := typ.Elem().(*types.Basic); ok {
 			switch basic.Kind() {
 			case types.String:
-				fmt.Fprintf(&g.buf, "return decoder.ReadStringSlice(dec, &%s)\n", f.selector)
+				fmt.Fprintf(&g.buf, "return decoder.ReadStringSlice(dec, %s, &%s)\n", strs, f.selector)
 				return nil
 			case types.Float64:
 				fmt.Fprintf(&g.buf, "return decoder.ReadFloat64Slice(dec, &%s)\n", f.selector)
@@ -196,33 +210,28 @@ if %[1]s == nil {
 	%[1]s = make(map[string]%[2]s)
 }
 for {
-	name, err := dec.ReadToken()
-	if err != nil {
+	key, ok, err := decoder.ReadName(dec, %[4]s)
+	if !ok {
 		return err
 	}
-	if name.Kind() == '}' {
-		return nil
-	}
-	// A Token is invalidated by the next call to the decoder.
-	key := name.String()
 	var elem %[2]s
-	if err := elem.%[3]s(dec); err != nil {
+	if err := elem.%[3]s; err != nil {
 		return err
 	}
 	%[1]s[key] = elem
 }
-`[1:], f.selector, elem, method)
+`[1:], f.selector, elem, method, strs)
 			return nil
 		}
 		switch elem := typ.Elem().(type) {
 		case *types.Basic:
 			if elem.Kind() == types.Float64 {
-				fmt.Fprintf(&g.buf, "return decoder.ReadFloat64Map(dec, &%s)\n", f.selector)
+				fmt.Fprintf(&g.buf, "return decoder.ReadFloat64Map(dec, %s, &%s)\n", strs, f.selector)
 				return nil
 			}
 		case *types.Interface, *types.Alias:
 			if types.Unalias(elem).Underlying().(*types.Interface).Empty() {
-				fmt.Fprintf(&g.buf, "return decoder.ReadMap(dec, &%s)\n", f.selector)
+				fmt.Fprintf(&g.buf, "return decoder.ReadMap(dec, %s, &%s)\n", strs, f.selector)
 				return nil
 			}
 		}
