@@ -19,6 +19,7 @@ package decoder
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"

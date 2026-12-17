@@ -18,13 +18,12 @@
 package nullable
 
 import (
-	"errors"
+	"encoding/json/jsontext"
 	"fmt"
 	"net/http"
 	"time"
-	"unsafe"
 
-	jsoniter "github.com/json-iterator/go"
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
 // supportedTSFormats lists variations of RFC3339 for supporting
@@ -35,120 +34,197 @@ var supportedTSFormats = []string{
 	"2006-01-02T15:04:05Z07",
 }
 
-func init() {
-	jsoniter.RegisterTypeDecoderFunc("nullable.String", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			(*((*String)(ptr))).Val = iter.ReadString()
-			(*((*String)(ptr))).isSet = true
+// UnmarshalJSONFrom decodes the next JSON value from dec.
+// A null value leaves v unset.
+//
+// The method implements encoding/json/v2.UnmarshalerFrom.
+func (v *String) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	switch tok.Kind() {
+	case 'n':
+		return nil
+	case '"':
+		v.Set(tok.String())
+		return nil
+	}
+	return decoder.UnexpectedKind(dec, tok.Kind(), "string")
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec.
+// A null value leaves v unset.
+func (v *Int) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil || tok.Kind() == 'n' {
+		return err
+	}
+	val, err := decoder.TokenInt64(dec, tok)
+	if err != nil {
+		return err
+	}
+	v.Set(int(val))
+	return nil
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec.
+// A null value leaves v unset.
+func (v *Int64) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil || tok.Kind() == 'n' {
+		return err
+	}
+	val, err := decoder.TokenInt64(dec, tok)
+	if err != nil {
+		return err
+	}
+	v.Set(val)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec.
+// A null value leaves v unset.
+func (v *Float64) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil || tok.Kind() == 'n' {
+		return err
+	}
+	val, err := decoder.TokenFloat64(dec, tok)
+	if err != nil {
+		return err
+	}
+	v.Set(val)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec.
+// A null value leaves v unset.
+func (v *Bool) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	switch tok.Kind() {
+	case 'n':
+		return nil
+	case 't', 'f':
+		v.Set(tok.Bool())
+		return nil
+	}
+	return decoder.UnexpectedKind(dec, tok.Kind(), "boolean")
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec.
+// A null value leaves v unset.
+func (v *Interface) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil || tok.Kind() == 'n' {
+		return err
+	}
+	val, err := decoder.TokenAny(dec, tok)
+	if err != nil {
+		return err
+	}
+	v.Set(val)
+	return nil
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec, which is either
+// a number of microseconds since the Unix epoch, or an RFC3339 string.
+// A null value leaves v unset.
+func (v *TimeMicrosUnix) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	switch tok.Kind() {
+	case 'n':
+		return nil
+	case '0':
+		us, err := decoder.TokenInt64(dec, tok)
+		if err != nil {
+			return err
 		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.Int", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			(*((*Int)(ptr))).Val = iter.ReadInt()
-			(*((*Int)(ptr))).isSet = true
+		s := us / 1000000
+		ns := (us - (s * 1000000)) * 1000
+		v.Set(time.Unix(s, ns).UTC())
+		return nil
+	case '"':
+		tstr := tok.String()
+		for _, f := range supportedTSFormats {
+			if t, err := time.Parse(f, tstr); err == nil {
+				v.Set(t.UTC())
+				return nil
+			}
 		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.Int64", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			(*((*Int64)(ptr))).Val = iter.ReadInt64()
-			(*((*Int64)(ptr))).isSet = true
+		return decoder.Errorf(dec, "failed to parse the provided time string")
+	}
+	return decoder.Errorf(dec, "invalid input type for timestamp")
+}
+
+// UnmarshalJSONFrom decodes the next JSON value from dec, which is
+// an object where each value is either a string or an array of strings.
+// A null value leaves v unset.
+func (v *HTTPHeader) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	tok, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+	switch tok.Kind() {
+	case 'n':
+		return nil
+	case '{':
+	default:
+		return decoder.Errorf(dec, "invalid input type for HTTPHeader")
+	}
+	h := make(http.Header)
+	for {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return err
 		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.Float64", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			(*((*Float64)(ptr))).Val = iter.ReadFloat64()
-			(*((*Float64)(ptr))).isSet = true
+		if tok.Kind() == '}' {
+			break
 		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.Bool", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			(*((*Bool)(ptr))).Val = iter.ReadBool()
-			(*((*Bool)(ptr))).isSet = true
+		// A Token is invalidated by the next call to the decoder.
+		key := tok.String()
+		if tok, err = dec.ReadToken(); err != nil {
+			return err
 		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.Interface", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			v := iter.Read()
-			(*((*Interface)(ptr))).Val = v
-			(*((*Interface)(ptr))).isSet = true
-		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.TimeMicrosUnix", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		case jsoniter.NumberValue:
-			us := iter.ReadInt64()
-			s := us / 1000000
-			ns := (us - (s * 1000000)) * 1000
-			(*((*TimeMicrosUnix)(ptr))).Val = time.Unix(s, ns).UTC()
-			(*((*TimeMicrosUnix)(ptr))).isSet = true
-		case jsoniter.StringValue:
-			tstr := iter.ReadString()
-			for _, f := range supportedTSFormats {
-				if t, err := time.Parse(f, tstr); err == nil {
-					(*((*TimeMicrosUnix)(ptr))).Val = t.UTC()
-					(*((*TimeMicrosUnix)(ptr))).isSet = true
-					return
+		switch tok.Kind() {
+		case '"':
+			h.Add(key, tok.String())
+		case '[':
+			for {
+				tok, err := dec.ReadToken()
+				if err != nil {
+					return err
 				}
-			}
-			iter.Error = errors.New("failed to parse the provided time string")
-		default:
-			iter.Error = errors.New("invalid input type for timestamp")
-		}
-	})
-	jsoniter.RegisterTypeDecoderFunc("nullable.HTTPHeader", func(ptr unsafe.Pointer, iter *jsoniter.Iterator) {
-		switch iter.WhatIsNext() {
-		case jsoniter.NilValue:
-			iter.ReadNil()
-		default:
-			m, ok := iter.Read().(map[string]interface{})
-			if !ok {
-				iter.Error = errors.New("invalid input type for HTTPHeader")
-				return
-			}
-			h := make(http.Header, len(m))
-			for key, val := range m {
-				switch v := val.(type) {
-				case string:
-					h.Add(key, v)
-				case []interface{}:
-					for _, entry := range v {
-						switch entry := entry.(type) {
-						case string:
-							h.Add(key, entry)
-						default:
-							iter.Error = fmt.Errorf("invalid input for HTTPHeader slice value type: %T", entry)
-							return
-						}
-					}
-				default:
-					iter.Error = fmt.Errorf("invalid input for HTTPHeader value type: %T", v)
-					return
+				if tok.Kind() == ']' {
+					break
 				}
+				if tok.Kind() != '"' {
+					return invalidHeaderValue(dec, tok, "invalid input for HTTPHeader slice value type")
+				}
+				h.Add(key, tok.String())
 			}
-			(*((*HTTPHeader)(ptr))).Val = h
-			(*((*HTTPHeader)(ptr))).isSet = true
+		default:
+			return invalidHeaderValue(dec, tok, "invalid input for HTTPHeader value type")
 		}
-	})
+	}
+	v.Set(h)
+	return nil
+}
+
+// invalidHeaderValue returns an error describing the type of the value
+// starting with tok, as the equivalent Go type when decoding into an interface{}.
+func invalidHeaderValue(dec *jsontext.Decoder, tok jsontext.Token, msg string) error {
+	val, err := decoder.TokenAny(dec, tok)
+	if err != nil {
+		return err
+	}
+	return decoder.Errorf(dec, "%s: %s", msg, fmt.Sprintf("%T", val))
 }
 
 // String stores a string value and the

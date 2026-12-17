@@ -18,8 +18,9 @@
 package rumv3
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 	"github.com/elastic/apm-data/input/elasticapm/internal/modeldecoder/nullable"
 )
 
@@ -540,28 +541,45 @@ var markEventsLongNames = map[string]string{
 	"nt": "navigationTiming",
 }
 
-func (m *transactionMarks) UnmarshalJSON(data []byte) error {
-	if err := json.Unmarshal(data, &m.Events); err != nil {
+// DecodeJSON decodes the next JSON value from dec.
+func (m *transactionMarks) DecodeJSON(dec *jsontext.Decoder) error {
+	if ok, err := decoder.ReadObjectStart(dec); !ok {
+		if err == nil {
+			m.Events = nil
+		}
 		return err
 	}
-	for name, val := range m.Events {
-		nameLong, ok := markEventsLongNames[name]
-		if !ok {
-			// there is no long name defined for this event
-			continue
-		}
-		delete(m.Events, name)
-		m.Events[nameLong] = val
+	if m.Events == nil {
+		m.Events = make(map[string]transactionMarkEvents)
 	}
-	return nil
+	for {
+		tok, err := dec.ReadToken()
+		if err != nil {
+			return err
+		}
+		if tok.Kind() == '}' {
+			return nil
+		}
+		// A Token is invalidated by the next call to the decoder.
+		name := tok.String()
+		if nameLong, ok := markEventsLongNames[name]; ok {
+			name = nameLong
+		}
+		var events transactionMarkEvents
+		if err := events.DecodeJSON(dec); err != nil {
+			return err
+		}
+		m.Events[name] = events
+	}
 }
 
 type transactionMarkEvents struct {
 	Measurements map[string]float64 `json:"-"`
 }
 
-func (m *transactionMarkEvents) UnmarshalJSON(data []byte) error {
-	if err := json.Unmarshal(data, &m.Measurements); err != nil {
+// DecodeJSON decodes the next JSON value from dec.
+func (m *transactionMarkEvents) DecodeJSON(dec *jsontext.Decoder) error {
+	if err := decoder.ReadFloat64Map(dec, &m.Measurements); err != nil {
 		return err
 	}
 	for name, val := range m.Measurements {

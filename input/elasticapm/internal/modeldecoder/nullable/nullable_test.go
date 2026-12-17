@@ -18,14 +18,16 @@
 package nullable
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	jsoniter "github.com/json-iterator/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
 type testType struct {
@@ -38,8 +40,6 @@ type testType struct {
 	Tms TimeMicrosUnix `json:"tms"`
 	H   HTTPHeader     `json:"h"`
 }
-
-var json = jsoniter.ConfigCompatibleWithStandardLibrary
 
 func TestString(t *testing.T) {
 	for _, tc := range []struct {
@@ -56,7 +56,7 @@ func TestString(t *testing.T) {
 		{name: "invalid", input: `{"s":1234}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -93,7 +93,7 @@ func TestInt(t *testing.T) {
 		{name: "invalid", input: `{"i":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -130,7 +130,7 @@ func TestInt64(t *testing.T) {
 		{name: "invalid", input: `{"i64":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -168,7 +168,7 @@ func TestFloat64(t *testing.T) {
 		{name: "invalid", input: `{"f":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -206,7 +206,7 @@ func TestBool(t *testing.T) {
 		{name: "invalid", input: `{"b":"1.0.1"}`, fail: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -236,7 +236,7 @@ func TestInterface(t *testing.T) {
 		val         interface{}
 		isSet, fail bool
 	}{
-		{name: "integer", input: `{"v":44}`, val: float64(44), isSet: true},
+		{name: "integer", input: `{"v":44}`, val: json.Number("44"), isSet: true},
 		{name: "string", input: `{"v":"1.0.1"}`, val: "1.0.1", isSet: true},
 		{name: "bool", input: `{"v":true}`, val: true, isSet: true},
 		{name: "empty", input: `{"v":""}`, val: "", isSet: true},
@@ -244,7 +244,7 @@ func TestInterface(t *testing.T) {
 		{name: "missing", input: `{}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -288,7 +288,7 @@ func TestTimeMicrosUnix(t *testing.T) {
 		{name: "missing", input: `{}`, val: time.Time{}.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {
@@ -333,7 +333,7 @@ func TestHTTPHeader(t *testing.T) {
 		{name: "missing", input: `{}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := json.NewDecoder(strings.NewReader(tc.input))
+			dec := decoder.NewJSONDecoder(strings.NewReader(tc.input))
 			var testStruct testType
 			err := dec.Decode(&testStruct)
 			if tc.fail {

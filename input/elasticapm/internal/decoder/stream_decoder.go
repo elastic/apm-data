@@ -20,6 +20,7 @@ package decoder
 import (
 	"bufio"
 	"bytes"
+	"encoding/json/jsontext"
 	"io"
 )
 
@@ -38,6 +39,7 @@ type NDJSONStreamDecoder struct {
 	bufioReader      *bufio.Reader
 	lineReader       *LineReader
 	latestLine       []byte
+	lineDecoder      lineDecoder
 	latestLineReader bytes.Reader
 	isEOF            bool
 }
@@ -53,21 +55,34 @@ func (dec *NDJSONStreamDecoder) Reset(r io.Reader) {
 
 // Decode decodes the next line into v.
 func (dec *NDJSONStreamDecoder) Decode(v interface{}) error {
-	defer dec.resetLatestLineReader()
+	var err error
+	if jd := dec.Start(); jd != nil {
+		err = decodeValue(jd, v)
+	}
+	return dec.Finish(err)
+}
+
+// Start implements Decoder, returning a jsontext.Decoder
+// for decoding the next line.
+func (dec *NDJSONStreamDecoder) Start() *jsontext.Decoder {
 	if dec.latestLineReader.Size() == 0 {
-		_, _ = dec.ReadAhead() // error checked below
+		_, _ = dec.ReadAhead() // error checked below, and in Finish
 	}
 	if len(dec.latestLine) == 0 || (dec.latestError != nil && !dec.isEOF) {
-		return dec.latestError
+		return nil
 	}
+	return dec.lineDecoder.reset(dec.latestLine)
+}
 
-	iter := json.BorrowIterator(dec.latestLine)
-	defer json.ReturnIterator(iter)
-	iter.ReadVal(v)
-	if iter.Error != nil && iter.Error != io.EOF {
-		return JSONDecodeError("data read error: " + iter.Error.Error())
+// Finish implements Decoder. It returns a JSONDecodeError if err is
+// a decoding error, or else any error from reading the line, such as io.EOF.
+func (dec *NDJSONStreamDecoder) Finish(err error) error {
+	latestError := dec.latestError
+	dec.resetLatestLineReader()
+	if err != nil && err != io.EOF {
+		return JSONDecodeError("data read error: " + err.Error())
 	}
-	return dec.latestError // this might be io.EOF
+	return latestError
 }
 
 // ReadAhead reads the next NDJSON line, buffering it for a subsequent call to Decode.
