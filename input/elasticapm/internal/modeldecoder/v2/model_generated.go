@@ -22,15 +22,34 @@ package v2
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
+	"strings"
 	"unicode/utf8"
+
+	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
 var (
-	patternAlphaNumericExtRegexp = regexp.MustCompile(patternAlphaNumericExt)
-	patternNoAsteriskQuoteRegexp = regexp.MustCompile(patternNoAsteriskQuote)
+	_ = patternAlphaNumericExt
+	_ = patternNoAsteriskQuote
 )
+
+func matchpatternAlphaNumericExt(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func matchpatternNoAsteriskQuote(s string) bool {
+	return strings.IndexByte(s, '*') < 0 && strings.IndexByte(s, '"') < 0
+}
 
 func (val *metadataRoot) IsSet() bool {
 	return val.Metadata.IsSet()
@@ -55,6 +74,44 @@ func (val *metadataRoot) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "metadata":
+			if err := val.Metadata.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadata) IsSet() bool {
 	return (len(val.Labels) > 0) || val.Service.IsSet() || val.Cloud.IsSet() || val.System.IsSet() || val.User.IsSet() || val.Network.IsSet() || val.Process.IsSet()
 }
@@ -64,7 +121,7 @@ func (val *metadata) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'labels': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -131,6 +188,68 @@ func (val *metadata) processNestedSource() error {
 	return nil
 }
 
+func (val *metadata) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "labels":
+			if err := s.ReadMapStringAny(&val.Labels); err != nil {
+				return err
+			}
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "cloud":
+			if err := val.Cloud.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "system":
+			if err := val.System.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "user":
+			if err := val.User.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "network":
+			if err := val.Network.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "process":
+			if err := val.Process.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataService) IsSet() bool {
 	return val.Agent.IsSet() || val.Environment.IsSet() || val.Framework.IsSet() || val.ID.IsSet() || val.Language.IsSet() || val.Name.IsSet() || val.Node.IsSet() || val.Runtime.IsSet() || val.Version.IsSet()
 }
@@ -144,7 +263,7 @@ func (val *metadataService) validate() error {
 	if !val.Agent.IsSet() {
 		return fmt.Errorf("'agent' required")
 	}
-	if val.Environment.IsSet() && utf8.RuneCountInString(val.Environment.Val) > 1024 {
+	if val.Environment.IsSet() && len(val.Environment.Val) > 1024 && utf8.RuneCountInString(val.Environment.Val) > 1024 {
 		return fmt.Errorf("'environment': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Framework.IsSet() {
@@ -157,13 +276,13 @@ func (val *metadataService) validate() error {
 			return fmt.Errorf("language: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) < 1 {
+	if val.Name.IsSet() && len(val.Name.Val) == 0 {
 		return fmt.Errorf("'name': validation rule 'minLength(1)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'name': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	if !val.Name.IsSet() {
@@ -179,7 +298,7 @@ func (val *metadataService) validate() error {
 			return fmt.Errorf("runtime: %w", err)
 		}
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -204,27 +323,97 @@ func (val *metadataService) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "agent":
+			if err := val.Agent.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "environment":
+			if err := s.ReadNullableString(&val.Environment); err != nil {
+				return err
+			}
+		case "framework":
+			if err := val.Framework.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "language":
+			if err := val.Language.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "node":
+			if err := val.Node.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "runtime":
+			if err := val.Runtime.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceAgent) IsSet() bool {
 	return val.ActivationMethod.IsSet() || val.EphemeralID.IsSet() || val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *metadataServiceAgent) validate() error {
-	if val.ActivationMethod.IsSet() && utf8.RuneCountInString(val.ActivationMethod.Val) > 1024 {
+	if val.ActivationMethod.IsSet() && len(val.ActivationMethod.Val) > 1024 && utf8.RuneCountInString(val.ActivationMethod.Val) > 1024 {
 		return fmt.Errorf("'activation_method': validation rule 'maxLength(1024)' violated")
 	}
-	if val.EphemeralID.IsSet() && utf8.RuneCountInString(val.EphemeralID.Val) > 1024 {
+	if val.EphemeralID.IsSet() && len(val.EphemeralID.Val) > 1024 && utf8.RuneCountInString(val.EphemeralID.Val) > 1024 {
 		return fmt.Errorf("'ephemeral_id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) < 1 {
+	if val.Name.IsSet() && len(val.Name.Val) == 0 {
 		return fmt.Errorf("'name': validation rule 'minLength(1)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'name' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Version.IsSet() {
@@ -237,15 +426,65 @@ func (val *metadataServiceAgent) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataServiceAgent) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "activation_method":
+			if err := s.ReadNullableString(&val.ActivationMethod); err != nil {
+				return err
+			}
+		case "ephemeral_id":
+			if err := s.ReadNullableString(&val.EphemeralID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceFramework) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *metadataServiceFramework) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -255,18 +494,60 @@ func (val *metadataServiceFramework) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataServiceFramework) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceLanguage) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *metadataServiceLanguage) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'name' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -276,12 +557,54 @@ func (val *metadataServiceLanguage) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceNode) IsSet() bool {
 	return val.Name.IsSet()
 }
 
 func (val *metadataServiceNode) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'configured_name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -291,18 +614,56 @@ func (val *metadataServiceNode) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataServiceNode) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "configured_name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataServiceRuntime) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *metadataServiceRuntime) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'name' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Version.IsSet() {
@@ -315,6 +676,48 @@ func (val *metadataServiceRuntime) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataCloud) IsSet() bool {
 	return val.Account.IsSet() || val.AvailabilityZone.IsSet() || val.Instance.IsSet() || val.Machine.IsSet() || val.Project.IsSet() || val.Provider.IsSet() || val.Region.IsSet() || val.Service.IsSet()
 }
@@ -325,7 +728,7 @@ func (val *metadataCloud) validate() error {
 			return fmt.Errorf("account: %w", err)
 		}
 	}
-	if val.AvailabilityZone.IsSet() && utf8.RuneCountInString(val.AvailabilityZone.Val) > 1024 {
+	if val.AvailabilityZone.IsSet() && len(val.AvailabilityZone.Val) > 1024 && utf8.RuneCountInString(val.AvailabilityZone.Val) > 1024 {
 		return fmt.Errorf("'availability_zone': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Instance.IsSet() {
@@ -343,13 +746,13 @@ func (val *metadataCloud) validate() error {
 			return fmt.Errorf("project: %w", err)
 		}
 	}
-	if val.Provider.IsSet() && utf8.RuneCountInString(val.Provider.Val) > 1024 {
+	if val.Provider.IsSet() && len(val.Provider.Val) > 1024 && utf8.RuneCountInString(val.Provider.Val) > 1024 {
 		return fmt.Errorf("'provider': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Provider.IsSet() {
 		return fmt.Errorf("'provider' required")
 	}
-	if val.Region.IsSet() && utf8.RuneCountInString(val.Region.Val) > 1024 {
+	if val.Region.IsSet() && len(val.Region.Val) > 1024 && utf8.RuneCountInString(val.Region.Val) > 1024 {
 		return fmt.Errorf("'region': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Service.IsSet() {
@@ -379,15 +782,81 @@ func (val *metadataCloud) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataCloud) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "account":
+			if err := val.Account.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "availability_zone":
+			if err := s.ReadNullableString(&val.AvailabilityZone); err != nil {
+				return err
+			}
+		case "instance":
+			if err := val.Instance.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "machine":
+			if err := val.Machine.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "project":
+			if err := val.Project.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "provider":
+			if err := s.ReadNullableString(&val.Provider); err != nil {
+				return err
+			}
+		case "region":
+			if err := s.ReadNullableString(&val.Region); err != nil {
+				return err
+			}
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataCloudAccount) IsSet() bool {
 	return val.ID.IsSet() || val.Name.IsSet()
 }
 
 func (val *metadataCloudAccount) validate() error {
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -397,15 +866,57 @@ func (val *metadataCloudAccount) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataCloudAccount) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataCloudInstance) IsSet() bool {
 	return val.ID.IsSet() || val.Name.IsSet()
 }
 
 func (val *metadataCloudInstance) validate() error {
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -415,12 +926,54 @@ func (val *metadataCloudInstance) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataCloudInstance) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataCloudMachine) IsSet() bool {
 	return val.Type.IsSet()
 }
 
 func (val *metadataCloudMachine) validate() error {
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -430,15 +983,53 @@ func (val *metadataCloudMachine) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataCloudMachine) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataCloudProject) IsSet() bool {
 	return val.ID.IsSet() || val.Name.IsSet()
 }
 
 func (val *metadataCloudProject) validate() error {
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -448,12 +1039,54 @@ func (val *metadataCloudProject) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataCloudProject) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataCloudService) IsSet() bool {
 	return val.Name.IsSet()
 }
 
 func (val *metadataCloudService) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -463,15 +1096,53 @@ func (val *metadataCloudService) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataCloudService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataSystem) IsSet() bool {
 	return val.Architecture.IsSet() || val.ConfiguredHostname.IsSet() || val.Container.IsSet() || val.DetectedHostname.IsSet() || val.DeprecatedHostname.IsSet() || val.Kubernetes.IsSet() || val.Platform.IsSet() || val.HostID.IsSet()
 }
 
 func (val *metadataSystem) validate() error {
-	if val.Architecture.IsSet() && utf8.RuneCountInString(val.Architecture.Val) > 1024 {
+	if val.Architecture.IsSet() && len(val.Architecture.Val) > 1024 && utf8.RuneCountInString(val.Architecture.Val) > 1024 {
 		return fmt.Errorf("'architecture': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ConfiguredHostname.IsSet() && utf8.RuneCountInString(val.ConfiguredHostname.Val) > 1024 {
+	if val.ConfiguredHostname.IsSet() && len(val.ConfiguredHostname.Val) > 1024 && utf8.RuneCountInString(val.ConfiguredHostname.Val) > 1024 {
 		return fmt.Errorf("'configured_hostname': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Container.IsSet() {
@@ -479,10 +1150,10 @@ func (val *metadataSystem) validate() error {
 			return fmt.Errorf("container: %w", err)
 		}
 	}
-	if val.DetectedHostname.IsSet() && utf8.RuneCountInString(val.DetectedHostname.Val) > 1024 {
+	if val.DetectedHostname.IsSet() && len(val.DetectedHostname.Val) > 1024 && utf8.RuneCountInString(val.DetectedHostname.Val) > 1024 {
 		return fmt.Errorf("'detected_hostname': validation rule 'maxLength(1024)' violated")
 	}
-	if val.DeprecatedHostname.IsSet() && utf8.RuneCountInString(val.DeprecatedHostname.Val) > 1024 {
+	if val.DeprecatedHostname.IsSet() && len(val.DeprecatedHostname.Val) > 1024 && utf8.RuneCountInString(val.DeprecatedHostname.Val) > 1024 {
 		return fmt.Errorf("'hostname': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Kubernetes.IsSet() {
@@ -490,10 +1161,10 @@ func (val *metadataSystem) validate() error {
 			return fmt.Errorf("kubernetes: %w", err)
 		}
 	}
-	if val.Platform.IsSet() && utf8.RuneCountInString(val.Platform.Val) > 1024 {
+	if val.Platform.IsSet() && len(val.Platform.Val) > 1024 && utf8.RuneCountInString(val.Platform.Val) > 1024 {
 		return fmt.Errorf("'platform': validation rule 'maxLength(1024)' violated")
 	}
-	if val.HostID.IsSet() && utf8.RuneCountInString(val.HostID.Val) > 1024 {
+	if val.HostID.IsSet() && len(val.HostID.Val) > 1024 && utf8.RuneCountInString(val.HostID.Val) > 1024 {
 		return fmt.Errorf("'host_id': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -509,12 +1180,78 @@ func (val *metadataSystem) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataSystem) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "architecture":
+			if err := s.ReadNullableString(&val.Architecture); err != nil {
+				return err
+			}
+		case "configured_hostname":
+			if err := s.ReadNullableString(&val.ConfiguredHostname); err != nil {
+				return err
+			}
+		case "container":
+			if err := val.Container.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "detected_hostname":
+			if err := s.ReadNullableString(&val.DetectedHostname); err != nil {
+				return err
+			}
+		case "hostname":
+			if err := s.ReadNullableString(&val.DeprecatedHostname); err != nil {
+				return err
+			}
+		case "kubernetes":
+			if err := val.Kubernetes.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "platform":
+			if err := s.ReadNullableString(&val.Platform); err != nil {
+				return err
+			}
+		case "host_id":
+			if err := s.ReadNullableString(&val.HostID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataSystemContainer) IsSet() bool {
 	return val.ID.IsSet()
 }
 
 func (val *metadataSystemContainer) validate() error {
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -524,12 +1261,50 @@ func (val *metadataSystemContainer) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataSystemContainer) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataSystemKubernetes) IsSet() bool {
 	return val.Namespace.IsSet() || val.Node.IsSet() || val.Pod.IsSet()
 }
 
 func (val *metadataSystemKubernetes) validate() error {
-	if val.Namespace.IsSet() && utf8.RuneCountInString(val.Namespace.Val) > 1024 {
+	if val.Namespace.IsSet() && len(val.Namespace.Val) > 1024 && utf8.RuneCountInString(val.Namespace.Val) > 1024 {
 		return fmt.Errorf("'namespace': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Node.IsSet() {
@@ -555,12 +1330,58 @@ func (val *metadataSystemKubernetes) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataSystemKubernetes) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "namespace":
+			if err := s.ReadNullableString(&val.Namespace); err != nil {
+				return err
+			}
+		case "node":
+			if err := val.Node.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "pod":
+			if err := val.Pod.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataSystemKubernetesNode) IsSet() bool {
 	return val.Name.IsSet()
 }
 
 func (val *metadataSystemKubernetesNode) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -570,15 +1391,53 @@ func (val *metadataSystemKubernetesNode) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataSystemKubernetesNode) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataSystemKubernetesPod) IsSet() bool {
 	return val.Name.IsSet() || val.UID.IsSet()
 }
 
 func (val *metadataSystemKubernetesPod) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.UID.IsSet() && utf8.RuneCountInString(val.UID.Val) > 1024 {
+	if val.UID.IsSet() && len(val.UID.Val) > 1024 && utf8.RuneCountInString(val.UID.Val) > 1024 {
 		return fmt.Errorf("'uid': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -588,17 +1447,59 @@ func (val *metadataSystemKubernetesPod) processNestedSource() error {
 	return nil
 }
 
+func (val *metadataSystemKubernetesPod) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "uid":
+			if err := s.ReadNullableString(&val.UID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *user) IsSet() bool {
 	return val.Domain.IsSet() || val.ID.IsSet() || val.Email.IsSet() || val.Name.IsSet()
 }
 
 func (val *user) validate() error {
-	if val.Domain.IsSet() && utf8.RuneCountInString(val.Domain.Val) > 1024 {
+	if val.Domain.IsSet() && len(val.Domain.Val) > 1024 && utf8.RuneCountInString(val.Domain.Val) > 1024 {
 		return fmt.Errorf("'domain': validation rule 'maxLength(1024)' violated")
 	}
 	switch t := val.ID.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 		}
 	case int:
@@ -610,10 +1511,10 @@ func (val *user) validate() error {
 	default:
 		return fmt.Errorf("'id': validation rule 'inputTypes(string;int)' violated ")
 	}
-	if val.Email.IsSet() && utf8.RuneCountInString(val.Email.Val) > 1024 {
+	if val.Email.IsSet() && len(val.Email.Val) > 1024 && utf8.RuneCountInString(val.Email.Val) > 1024 {
 		return fmt.Errorf("'email': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'username': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -621,6 +1522,56 @@ func (val *user) validate() error {
 
 func (val *user) processNestedSource() error {
 	return nil
+}
+
+func (val *user) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "domain":
+			if err := s.ReadNullableString(&val.Domain); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableInterface(&val.ID); err != nil {
+				return err
+			}
+		case "email":
+			if err := s.ReadNullableString(&val.Email); err != nil {
+				return err
+			}
+		case "username":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *network) IsSet() bool {
@@ -643,12 +1594,50 @@ func (val *network) processNestedSource() error {
 	return nil
 }
 
+func (val *network) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "connection":
+			if err := val.Connection.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *networkConnection) IsSet() bool {
 	return val.Type.IsSet()
 }
 
 func (val *networkConnection) validate() error {
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -658,12 +1647,50 @@ func (val *networkConnection) processNestedSource() error {
 	return nil
 }
 
+func (val *networkConnection) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metadataProcess) IsSet() bool {
 	return (len(val.Argv) > 0) || val.Title.IsSet() || val.Pid.IsSet() || val.Ppid.IsSet()
 }
 
 func (val *metadataProcess) validate() error {
-	if val.Title.IsSet() && utf8.RuneCountInString(val.Title.Val) > 1024 {
+	if val.Title.IsSet() && len(val.Title.Val) > 1024 && utf8.RuneCountInString(val.Title.Val) > 1024 {
 		return fmt.Errorf("'title': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Pid.IsSet() {
@@ -674,6 +1701,56 @@ func (val *metadataProcess) validate() error {
 
 func (val *metadataProcess) processNestedSource() error {
 	return nil
+}
+
+func (val *metadataProcess) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "argv":
+			if err := s.ReadStringSlice(&val.Argv); err != nil {
+				return err
+			}
+		case "title":
+			if err := s.ReadNullableString(&val.Title); err != nil {
+				return err
+			}
+		case "pid":
+			if err := s.ReadNullableInt(&val.Pid); err != nil {
+				return err
+			}
+		case "ppid":
+			if err := s.ReadNullableInt(&val.Ppid); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *errorRoot) IsSet() bool {
@@ -699,6 +1776,44 @@ func (val *errorRoot) processNestedSource() error {
 	return nil
 }
 
+func (val *errorRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "error":
+			if err := val.Error.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *errorEvent) IsSet() bool {
 	return val.Timestamp.IsSet() || val.Log.IsSet() || val.Culprit.IsSet() || val.ID.IsSet() || val.ParentID.IsSet() || val.TraceID.IsSet() || val.TransactionID.IsSet() || val.Exception.IsSet() || val.Transaction.IsSet() || val.Context.IsSet()
 }
@@ -712,16 +1827,16 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("log: %w", err)
 		}
 	}
-	if val.Culprit.IsSet() && utf8.RuneCountInString(val.Culprit.Val) > 1024 {
+	if val.Culprit.IsSet() && len(val.Culprit.Val) > 1024 && utf8.RuneCountInString(val.Culprit.Val) > 1024 {
 		return fmt.Errorf("'culprit': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'parent_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ParentID.IsSet() {
@@ -732,7 +1847,7 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("'parent_id' required when 'trace_id' is set")
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'trace_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
@@ -743,7 +1858,7 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("'trace_id' required when 'parent_id' is set")
 		}
 	}
-	if val.TransactionID.IsSet() && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
+	if val.TransactionID.IsSet() && len(val.TransactionID.Val) > 1024 && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
 		return fmt.Errorf("'transaction_id': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Exception.IsSet() {
@@ -780,21 +1895,95 @@ func (val *errorEvent) processNestedSource() error {
 	return nil
 }
 
+func (val *errorEvent) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "timestamp":
+			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
+				return err
+			}
+		case "log":
+			if err := val.Log.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "culprit":
+			if err := s.ReadNullableString(&val.Culprit); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
+				return err
+			}
+		case "parent_id":
+			if err := s.ReadNullableString(&val.ParentID); err != nil {
+				return err
+			}
+		case "trace_id":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		case "transaction_id":
+			if err := s.ReadNullableString(&val.TransactionID); err != nil {
+				return err
+			}
+		case "exception":
+			if err := val.Exception.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "transaction":
+			if err := val.Transaction.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "context":
+			if err := val.Context.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *errorLog) IsSet() bool {
 	return val.Level.IsSet() || val.LoggerName.IsSet() || val.Message.IsSet() || val.ParamMessage.IsSet() || (len(val.Stacktrace) > 0)
 }
 
 func (val *errorLog) validate() error {
-	if val.Level.IsSet() && utf8.RuneCountInString(val.Level.Val) > 1024 {
+	if val.Level.IsSet() && len(val.Level.Val) > 1024 && utf8.RuneCountInString(val.Level.Val) > 1024 {
 		return fmt.Errorf("'level': validation rule 'maxLength(1024)' violated")
 	}
-	if val.LoggerName.IsSet() && utf8.RuneCountInString(val.LoggerName.Val) > 1024 {
+	if val.LoggerName.IsSet() && len(val.LoggerName.Val) > 1024 && utf8.RuneCountInString(val.LoggerName.Val) > 1024 {
 		return fmt.Errorf("'logger_name': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Message.IsSet() {
 		return fmt.Errorf("'message' required")
 	}
-	if val.ParamMessage.IsSet() && utf8.RuneCountInString(val.ParamMessage.Val) > 1024 {
+	if val.ParamMessage.IsSet() && len(val.ParamMessage.Val) > 1024 && utf8.RuneCountInString(val.ParamMessage.Val) > 1024 {
 		return fmt.Errorf("'param_message': validation rule 'maxLength(1024)' violated")
 	}
 	for _, elem := range val.Stacktrace {
@@ -812,6 +2001,80 @@ func (val *errorLog) processNestedSource() error {
 	return nil
 }
 
+func (val *errorLog) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "level":
+			if err := s.ReadNullableString(&val.Level); err != nil {
+				return err
+			}
+		case "logger_name":
+			if err := s.ReadNullableString(&val.LoggerName); err != nil {
+				return err
+			}
+		case "message":
+			if err := s.ReadNullableString(&val.Message); err != nil {
+				return err
+			}
+		case "param_message":
+			if err := s.ReadNullableString(&val.ParamMessage); err != nil {
+				return err
+			}
+		case "stacktrace":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Stacktrace = nil
+			} else {
+				if cap(val.Stacktrace) == 0 {
+					val.Stacktrace = make([]stacktraceFrame, 0, 8)
+				} else {
+					val.Stacktrace = val.Stacktrace[:0]
+				}
+				for elemMore {
+					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
+					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *stacktraceFrame) IsSet() bool {
 	return (len(val.Vars) > 0) || val.Filename.IsSet() || val.AbsPath.IsSet() || val.Classname.IsSet() || val.ContextLine.IsSet() || val.Function.IsSet() || val.Module.IsSet() || (len(val.PostContext) > 0) || (len(val.PreContext) > 0) || val.LineNumber.IsSet() || val.ColumnNumber.IsSet() || val.LibraryFrame.IsSet()
 }
@@ -827,6 +2090,88 @@ func (val *stacktraceFrame) processNestedSource() error {
 	return nil
 }
 
+func (val *stacktraceFrame) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "vars":
+			if err := s.ReadMapStringAny(&val.Vars); err != nil {
+				return err
+			}
+		case "filename":
+			if err := s.ReadNullableString(&val.Filename); err != nil {
+				return err
+			}
+		case "abs_path":
+			if err := s.ReadNullableString(&val.AbsPath); err != nil {
+				return err
+			}
+		case "classname":
+			if err := s.ReadNullableString(&val.Classname); err != nil {
+				return err
+			}
+		case "context_line":
+			if err := s.ReadNullableString(&val.ContextLine); err != nil {
+				return err
+			}
+		case "function":
+			if err := s.ReadNullableString(&val.Function); err != nil {
+				return err
+			}
+		case "module":
+			if err := s.ReadNullableString(&val.Module); err != nil {
+				return err
+			}
+		case "post_context":
+			if err := s.ReadStringSlice(&val.PostContext); err != nil {
+				return err
+			}
+		case "pre_context":
+			if err := s.ReadStringSlice(&val.PreContext); err != nil {
+				return err
+			}
+		case "lineno":
+			if err := s.ReadNullableInt(&val.LineNumber); err != nil {
+				return err
+			}
+		case "colno":
+			if err := s.ReadNullableInt(&val.ColumnNumber); err != nil {
+				return err
+			}
+		case "library_frame":
+			if err := s.ReadNullableBool(&val.LibraryFrame); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *errorException) IsSet() bool {
 	return (len(val.Attributes) > 0) || val.Code.IsSet() || (len(val.Cause) > 0) || (len(val.Stacktrace) > 0) || val.Message.IsSet() || val.Module.IsSet() || val.Type.IsSet() || val.Handled.IsSet()
 }
@@ -837,7 +2182,7 @@ func (val *errorException) validate() error {
 	}
 	switch t := val.Code.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'code': validation rule 'maxLength(1024)' violated")
 		}
 	case int:
@@ -865,10 +2210,10 @@ func (val *errorException) validate() error {
 			return fmt.Errorf("stacktrace: %w", err)
 		}
 	}
-	if val.Module.IsSet() && utf8.RuneCountInString(val.Module.Val) > 1024 {
+	if val.Module.IsSet() && len(val.Module.Val) > 1024 && utf8.RuneCountInString(val.Module.Val) > 1024 {
 		return fmt.Errorf("'module': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -878,15 +2223,121 @@ func (val *errorException) processNestedSource() error {
 	return nil
 }
 
+func (val *errorException) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "attributes":
+			if err := s.ReadMapStringAny(&val.Attributes); err != nil {
+				return err
+			}
+		case "code":
+			if err := s.ReadNullableInterface(&val.Code); err != nil {
+				return err
+			}
+		case "cause":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Cause = nil
+			} else {
+				if cap(val.Cause) == 0 {
+					val.Cause = make([]errorException, 0, 8)
+				} else {
+					val.Cause = val.Cause[:0]
+				}
+				for elemMore {
+					val.Cause = append(val.Cause, errorException{})
+					if err := val.Cause[len(val.Cause)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "stacktrace":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Stacktrace = nil
+			} else {
+				if cap(val.Stacktrace) == 0 {
+					val.Stacktrace = make([]stacktraceFrame, 0, 8)
+				} else {
+					val.Stacktrace = val.Stacktrace[:0]
+				}
+				for elemMore {
+					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
+					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "message":
+			if err := s.ReadNullableString(&val.Message); err != nil {
+				return err
+			}
+		case "module":
+			if err := s.ReadNullableString(&val.Module); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "handled":
+			if err := s.ReadNullableBool(&val.Handled); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *errorTransactionRef) IsSet() bool {
 	return val.Name.IsSet() || val.Type.IsSet() || val.Sampled.IsSet()
 }
 
 func (val *errorTransactionRef) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -894,6 +2345,52 @@ func (val *errorTransactionRef) validate() error {
 
 func (val *errorTransactionRef) processNestedSource() error {
 	return nil
+}
+
+func (val *errorTransactionRef) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "sampled":
+			if err := s.ReadNullableBool(&val.Sampled); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *context) IsSet() bool {
@@ -905,7 +2402,7 @@ func (val *context) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'tags': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -977,6 +2474,76 @@ func (val *context) processNestedSource() error {
 	return nil
 }
 
+func (val *context) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "custom":
+			if err := s.ReadMapStringAny(&val.Custom); err != nil {
+				return err
+			}
+		case "tags":
+			if err := s.ReadMapStringAny(&val.Tags); err != nil {
+				return err
+			}
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "cloud":
+			if err := val.Cloud.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "user":
+			if err := val.User.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "page":
+			if err := val.Page.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "request":
+			if err := val.Request.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "message":
+			if err := val.Message.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "response":
+			if err := val.Response.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextService) IsSet() bool {
 	return val.Agent.IsSet() || val.Environment.IsSet() || val.Framework.IsSet() || val.ID.IsSet() || val.Language.IsSet() || val.Name.IsSet() || val.Node.IsSet() || val.Origin.IsSet() || val.Runtime.IsSet() || val.Target.IsSet() || val.Version.IsSet()
 }
@@ -987,7 +2554,7 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("agent: %w", err)
 		}
 	}
-	if val.Environment.IsSet() && utf8.RuneCountInString(val.Environment.Val) > 1024 {
+	if val.Environment.IsSet() && len(val.Environment.Val) > 1024 && utf8.RuneCountInString(val.Environment.Val) > 1024 {
 		return fmt.Errorf("'environment': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Framework.IsSet() {
@@ -1000,10 +2567,10 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("language: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'name': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	if val.Node.IsSet() {
@@ -1026,7 +2593,7 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("target: %w", err)
 		}
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1057,18 +2624,96 @@ func (val *contextService) processNestedSource() error {
 	return nil
 }
 
+func (val *contextService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "agent":
+			if err := val.Agent.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "environment":
+			if err := s.ReadNullableString(&val.Environment); err != nil {
+				return err
+			}
+		case "framework":
+			if err := val.Framework.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "language":
+			if err := val.Language.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "node":
+			if err := val.Node.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "origin":
+			if err := val.Origin.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "runtime":
+			if err := val.Runtime.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "target":
+			if err := val.Target.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceAgent) IsSet() bool {
 	return val.EphemeralID.IsSet() || val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *contextServiceAgent) validate() error {
-	if val.EphemeralID.IsSet() && utf8.RuneCountInString(val.EphemeralID.Val) > 1024 {
+	if val.EphemeralID.IsSet() && len(val.EphemeralID.Val) > 1024 && utf8.RuneCountInString(val.EphemeralID.Val) > 1024 {
 		return fmt.Errorf("'ephemeral_id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1078,15 +2723,61 @@ func (val *contextServiceAgent) processNestedSource() error {
 	return nil
 }
 
+func (val *contextServiceAgent) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "ephemeral_id":
+			if err := s.ReadNullableString(&val.EphemeralID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceFramework) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *contextServiceFramework) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1096,15 +2787,57 @@ func (val *contextServiceFramework) processNestedSource() error {
 	return nil
 }
 
+func (val *contextServiceFramework) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceLanguage) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *contextServiceLanguage) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1114,12 +2847,54 @@ func (val *contextServiceLanguage) processNestedSource() error {
 	return nil
 }
 
+func (val *contextServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceNode) IsSet() bool {
 	return val.Name.IsSet()
 }
 
 func (val *contextServiceNode) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'configured_name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1127,6 +2902,44 @@ func (val *contextServiceNode) validate() error {
 
 func (val *contextServiceNode) processNestedSource() error {
 	return nil
+}
+
+func (val *contextServiceNode) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "configured_name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextServiceOrigin) IsSet() bool {
@@ -1141,15 +2954,61 @@ func (val *contextServiceOrigin) processNestedSource() error {
 	return nil
 }
 
+func (val *contextServiceOrigin) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextServiceRuntime) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *contextServiceRuntime) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1157,6 +3016,48 @@ func (val *contextServiceRuntime) validate() error {
 
 func (val *contextServiceRuntime) processNestedSource() error {
 	return nil
+}
+
+func (val *contextServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextServiceTarget) IsSet() bool {
@@ -1172,6 +3073,48 @@ func (val *contextServiceTarget) validate() error {
 
 func (val *contextServiceTarget) processNestedSource() error {
 	return nil
+}
+
+func (val *contextServiceTarget) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextCloud) IsSet() bool {
@@ -1192,6 +3135,44 @@ func (val *contextCloud) processNestedSource() error {
 		return fmt.Errorf("origin: %w", err)
 	}
 	return nil
+}
+
+func (val *contextCloud) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "origin":
+			if err := val.Origin.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextCloudOrigin) IsSet() bool {
@@ -1222,6 +3203,56 @@ func (val *contextCloudOrigin) processNestedSource() error {
 	return nil
 }
 
+func (val *contextCloudOrigin) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "account":
+			if err := val.Account.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "provider":
+			if err := s.ReadNullableString(&val.Provider); err != nil {
+				return err
+			}
+		case "region":
+			if err := s.ReadNullableString(&val.Region); err != nil {
+				return err
+			}
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextCloudOriginAccount) IsSet() bool {
 	return val.ID.IsSet()
 }
@@ -1232,6 +3263,44 @@ func (val *contextCloudOriginAccount) validate() error {
 
 func (val *contextCloudOriginAccount) processNestedSource() error {
 	return nil
+}
+
+func (val *contextCloudOriginAccount) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextCloudOriginService) IsSet() bool {
@@ -1246,6 +3315,44 @@ func (val *contextCloudOriginService) processNestedSource() error {
 	return nil
 }
 
+func (val *contextCloudOriginService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextPage) IsSet() bool {
 	return val.Referer.IsSet() || val.URL.IsSet()
 }
@@ -1256,6 +3363,48 @@ func (val *contextPage) validate() error {
 
 func (val *contextPage) processNestedSource() error {
 	return nil
+}
+
+func (val *contextPage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "referer":
+			if err := s.ReadNullableString(&val.Referer); err != nil {
+				return err
+			}
+		case "url":
+			if err := s.ReadNullableString(&val.URL); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextRequest) IsSet() bool {
@@ -1275,10 +3424,10 @@ func (val *contextRequest) validate() error {
 			return fmt.Errorf("url: %w", err)
 		}
 	}
-	if val.HTTPVersion.IsSet() && utf8.RuneCountInString(val.HTTPVersion.Val) > 1024 {
+	if val.HTTPVersion.IsSet() && len(val.HTTPVersion.Val) > 1024 && utf8.RuneCountInString(val.HTTPVersion.Val) > 1024 {
 		return fmt.Errorf("'http_version': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Method.IsSet() && utf8.RuneCountInString(val.Method.Val) > 1024 {
+	if val.Method.IsSet() && len(val.Method.Val) > 1024 && utf8.RuneCountInString(val.Method.Val) > 1024 {
 		return fmt.Errorf("'method': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Method.IsSet() {
@@ -1302,6 +3451,72 @@ func (val *contextRequest) processNestedSource() error {
 	return nil
 }
 
+func (val *contextRequest) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "cookies":
+			if err := s.ReadMapStringAny(&val.Cookies); err != nil {
+				return err
+			}
+		case "env":
+			if err := s.ReadMapStringAny(&val.Env); err != nil {
+				return err
+			}
+		case "body":
+			if err := s.ReadNullableInterface(&val.Body); err != nil {
+				return err
+			}
+		case "headers":
+			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
+				return err
+			}
+		case "url":
+			if err := val.URL.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "http_version":
+			if err := s.ReadNullableString(&val.HTTPVersion); err != nil {
+				return err
+			}
+		case "method":
+			if err := s.ReadNullableString(&val.Method); err != nil {
+				return err
+			}
+		case "socket":
+			if err := val.Socket.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextRequestURL) IsSet() bool {
 	return val.Port.IsSet() || val.Full.IsSet() || val.Hash.IsSet() || val.Hostname.IsSet() || val.Path.IsSet() || val.Protocol.IsSet() || val.Raw.IsSet() || val.Search.IsSet()
 }
@@ -1309,7 +3524,7 @@ func (val *contextRequestURL) IsSet() bool {
 func (val *contextRequestURL) validate() error {
 	switch t := val.Port.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'port': validation rule 'maxLength(1024)' violated")
 		}
 		if _, err := strconv.Atoi(t); err != nil {
@@ -1324,25 +3539,25 @@ func (val *contextRequestURL) validate() error {
 	default:
 		return fmt.Errorf("'port': validation rule 'inputTypes(string;int)' violated ")
 	}
-	if val.Full.IsSet() && utf8.RuneCountInString(val.Full.Val) > 1024 {
+	if val.Full.IsSet() && len(val.Full.Val) > 1024 && utf8.RuneCountInString(val.Full.Val) > 1024 {
 		return fmt.Errorf("'full': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Hash.IsSet() && utf8.RuneCountInString(val.Hash.Val) > 1024 {
+	if val.Hash.IsSet() && len(val.Hash.Val) > 1024 && utf8.RuneCountInString(val.Hash.Val) > 1024 {
 		return fmt.Errorf("'hash': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Hostname.IsSet() && utf8.RuneCountInString(val.Hostname.Val) > 1024 {
+	if val.Hostname.IsSet() && len(val.Hostname.Val) > 1024 && utf8.RuneCountInString(val.Hostname.Val) > 1024 {
 		return fmt.Errorf("'hostname': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Path.IsSet() && utf8.RuneCountInString(val.Path.Val) > 1024 {
+	if val.Path.IsSet() && len(val.Path.Val) > 1024 && utf8.RuneCountInString(val.Path.Val) > 1024 {
 		return fmt.Errorf("'pathname': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Protocol.IsSet() && utf8.RuneCountInString(val.Protocol.Val) > 1024 {
+	if val.Protocol.IsSet() && len(val.Protocol.Val) > 1024 && utf8.RuneCountInString(val.Protocol.Val) > 1024 {
 		return fmt.Errorf("'protocol': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Raw.IsSet() && utf8.RuneCountInString(val.Raw.Val) > 1024 {
+	if val.Raw.IsSet() && len(val.Raw.Val) > 1024 && utf8.RuneCountInString(val.Raw.Val) > 1024 {
 		return fmt.Errorf("'raw': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Search.IsSet() && utf8.RuneCountInString(val.Search.Val) > 1024 {
+	if val.Search.IsSet() && len(val.Search.Val) > 1024 && utf8.RuneCountInString(val.Search.Val) > 1024 {
 		return fmt.Errorf("'search': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1350,6 +3565,72 @@ func (val *contextRequestURL) validate() error {
 
 func (val *contextRequestURL) processNestedSource() error {
 	return nil
+}
+
+func (val *contextRequestURL) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "port":
+			if err := s.ReadNullableInterface(&val.Port); err != nil {
+				return err
+			}
+		case "full":
+			if err := s.ReadNullableString(&val.Full); err != nil {
+				return err
+			}
+		case "hash":
+			if err := s.ReadNullableString(&val.Hash); err != nil {
+				return err
+			}
+		case "hostname":
+			if err := s.ReadNullableString(&val.Hostname); err != nil {
+				return err
+			}
+		case "pathname":
+			if err := s.ReadNullableString(&val.Path); err != nil {
+				return err
+			}
+		case "protocol":
+			if err := s.ReadNullableString(&val.Protocol); err != nil {
+				return err
+			}
+		case "raw":
+			if err := s.ReadNullableString(&val.Raw); err != nil {
+				return err
+			}
+		case "search":
+			if err := s.ReadNullableString(&val.Search); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextRequestSocket) IsSet() bool {
@@ -1362,6 +3643,48 @@ func (val *contextRequestSocket) validate() error {
 
 func (val *contextRequestSocket) processNestedSource() error {
 	return nil
+}
+
+func (val *contextRequestSocket) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "remote_address":
+			if err := s.ReadNullableString(&val.RemoteAddress); err != nil {
+				return err
+			}
+		case "encrypted":
+			if err := s.ReadNullableBool(&val.Encrypted); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextMessage) IsSet() bool {
@@ -1392,12 +3715,66 @@ func (val *contextMessage) processNestedSource() error {
 	return nil
 }
 
+func (val *contextMessage) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "headers":
+			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
+				return err
+			}
+		case "body":
+			if err := s.ReadNullableString(&val.Body); err != nil {
+				return err
+			}
+		case "queue":
+			if err := val.Queue.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "routing_key":
+			if err := s.ReadNullableString(&val.RoutingKey); err != nil {
+				return err
+			}
+		case "age":
+			if err := val.Age.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextMessageQueue) IsSet() bool {
 	return val.Name.IsSet()
 }
 
 func (val *contextMessageQueue) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1405,6 +3782,44 @@ func (val *contextMessageQueue) validate() error {
 
 func (val *contextMessageQueue) processNestedSource() error {
 	return nil
+}
+
+func (val *contextMessageQueue) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *contextMessageAge) IsSet() bool {
@@ -1419,6 +3834,44 @@ func (val *contextMessageAge) processNestedSource() error {
 	return nil
 }
 
+func (val *contextMessageAge) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "ms":
+			if err := s.ReadNullableInt(&val.Milliseconds); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *contextResponse) IsSet() bool {
 	return val.Headers.IsSet() || val.StatusCode.IsSet() || val.TransferSize.IsSet() || val.DecodedBodySize.IsSet() || val.EncodedBodySize.IsSet() || val.Finished.IsSet() || val.HeadersSent.IsSet()
 }
@@ -1429,6 +3882,68 @@ func (val *contextResponse) validate() error {
 
 func (val *contextResponse) processNestedSource() error {
 	return nil
+}
+
+func (val *contextResponse) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "headers":
+			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
+				return err
+			}
+		case "status_code":
+			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
+				return err
+			}
+		case "transfer_size":
+			if err := s.ReadNullableInt(&val.TransferSize); err != nil {
+				return err
+			}
+		case "decoded_body_size":
+			if err := s.ReadNullableInt(&val.DecodedBodySize); err != nil {
+				return err
+			}
+		case "encoded_body_size":
+			if err := s.ReadNullableInt(&val.EncodedBodySize); err != nil {
+				return err
+			}
+		case "finished":
+			if err := s.ReadNullableBool(&val.Finished); err != nil {
+				return err
+			}
+		case "headers_sent":
+			if err := s.ReadNullableBool(&val.HeadersSent); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *metricsetRoot) IsSet() bool {
@@ -1454,6 +3969,44 @@ func (val *metricsetRoot) processNestedSource() error {
 	return nil
 }
 
+func (val *metricsetRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "metricset":
+			if err := val.Metricset.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricset) IsSet() bool {
 	return val.Timestamp.IsSet() || (len(val.Samples) > 0) || val.Span.IsSet() || (len(val.Tags) > 0) || val.Transaction.IsSet() || val.Service.IsSet() || val.FAAS.IsSet()
 }
@@ -1466,7 +4019,7 @@ func (val *metricset) validate() error {
 		if err := v.validate(); err != nil {
 			return fmt.Errorf("samples: %w", err)
 		}
-		if k != "" && !patternNoAsteriskQuoteRegexp.MatchString(k) {
+		if k != "" && !matchpatternNoAsteriskQuote(k) {
 			return fmt.Errorf("'samples': validation rule 'patternKeys(patternNoAsteriskQuote)' violated")
 		}
 	}
@@ -1479,7 +4032,7 @@ func (val *metricset) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'tags': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -1522,6 +4075,87 @@ func (val *metricset) processNestedSource() error {
 	return nil
 }
 
+func (val *metricset) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "timestamp":
+			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
+				return err
+			}
+		case "samples":
+			mapMore, err := s.ReadObjectStart()
+			if err != nil {
+				return err
+			}
+			if mapMore && val.Samples == nil {
+				val.Samples = make(map[string]metricsetSampleValue)
+			}
+			for mapMore {
+				mk, err := s.ReadKeyString()
+				if err != nil {
+					return err
+				}
+				var mv metricsetSampleValue
+				if err := mv.DecodeJSON(s); err != nil {
+					return err
+				}
+				val.Samples[mk] = mv
+				mapMore, err = s.ReadObjectMore()
+				if err != nil {
+					return err
+				}
+			}
+		case "span":
+			if err := val.Span.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "tags":
+			if err := s.ReadMapStringAny(&val.Tags); err != nil {
+				return err
+			}
+		case "transaction":
+			if err := val.Transaction.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "faas":
+			if err := val.FAAS.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricsetSampleValue) IsSet() bool {
 	return val.Type.IsSet() || val.Unit.IsSet() || (len(val.Values) > 0) || (len(val.Counts) > 0) || val.Value.IsSet()
 }
@@ -1547,15 +4181,69 @@ func (val *metricsetSampleValue) processNestedSource() error {
 	return nil
 }
 
+func (val *metricsetSampleValue) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "unit":
+			if err := s.ReadNullableString(&val.Unit); err != nil {
+				return err
+			}
+		case "values":
+			if err := s.ReadFloat64Slice(&val.Values); err != nil {
+				return err
+			}
+		case "counts":
+			if err := s.ReadUint64Slice(&val.Counts); err != nil {
+				return err
+			}
+		case "value":
+			if err := s.ReadNullableFloat64(&val.Value); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricsetSpanRef) IsSet() bool {
 	return val.Subtype.IsSet() || val.Type.IsSet()
 }
 
 func (val *metricsetSpanRef) validate() error {
-	if val.Subtype.IsSet() && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
+	if val.Subtype.IsSet() && len(val.Subtype.Val) > 1024 && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
 		return fmt.Errorf("'subtype': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1565,15 +4253,57 @@ func (val *metricsetSpanRef) processNestedSource() error {
 	return nil
 }
 
+func (val *metricsetSpanRef) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "subtype":
+			if err := s.ReadNullableString(&val.Subtype); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricsetTransactionRef) IsSet() bool {
 	return val.Name.IsSet() || val.Type.IsSet()
 }
 
 func (val *metricsetTransactionRef) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1583,15 +4313,57 @@ func (val *metricsetTransactionRef) processNestedSource() error {
 	return nil
 }
 
+func (val *metricsetTransactionRef) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *metricsetServiceRef) IsSet() bool {
 	return val.Name.IsSet() || val.Version.IsSet()
 }
 
 func (val *metricsetServiceRef) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'version': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1599,6 +4371,48 @@ func (val *metricsetServiceRef) validate() error {
 
 func (val *metricsetServiceRef) processNestedSource() error {
 	return nil
+}
+
+func (val *metricsetServiceRef) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *faas) IsSet() bool {
@@ -1621,6 +4435,64 @@ func (val *faas) processNestedSource() error {
 	return nil
 }
 
+func (val *faas) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "execution":
+			if err := s.ReadNullableString(&val.Execution); err != nil {
+				return err
+			}
+		case "trigger":
+			if err := val.Trigger.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "version":
+			if err := s.ReadNullableString(&val.Version); err != nil {
+				return err
+			}
+		case "coldstart":
+			if err := s.ReadNullableBool(&val.Coldstart); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *trigger) IsSet() bool {
 	return val.Type.IsSet() || val.RequestID.IsSet()
 }
@@ -1631,6 +4503,48 @@ func (val *trigger) validate() error {
 
 func (val *trigger) processNestedSource() error {
 	return nil
+}
+
+func (val *trigger) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "request_id":
+			if err := s.ReadNullableStringUncached(&val.RequestID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *spanRoot) IsSet() bool {
@@ -1656,6 +4570,44 @@ func (val *spanRoot) processNestedSource() error {
 	return nil
 }
 
+func (val *spanRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "span":
+			if err := val.Span.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *span) IsSet() bool {
 	return val.Timestamp.IsSet() || val.OTel.IsSet() || val.ID.IsSet() || val.TraceID.IsSet() || val.Action.IsSet() || val.Name.IsSet() || val.Outcome.IsSet() || (len(val.ChildIDs) > 0) || val.ParentID.IsSet() || (len(val.Links) > 0) || (len(val.Stacktrace) > 0) || val.Type.IsSet() || val.Subtype.IsSet() || val.TransactionID.IsSet() || val.Composite.IsSet() || val.Context.IsSet() || val.Start.IsSet() || val.SampleRate.IsSet() || val.Duration.IsSet() || val.Sync.IsSet()
 }
@@ -1669,22 +4621,22 @@ func (val *span) validate() error {
 			return fmt.Errorf("otel: %w", err)
 		}
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'trace_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
 		return fmt.Errorf("'trace_id' required")
 	}
-	if val.Action.IsSet() && utf8.RuneCountInString(val.Action.Val) > 1024 {
+	if val.Action.IsSet() && len(val.Action.Val) > 1024 && utf8.RuneCountInString(val.Action.Val) > 1024 {
 		return fmt.Errorf("'action': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
@@ -1703,11 +4655,11 @@ func (val *span) validate() error {
 		}
 	}
 	for _, elem := range val.ChildIDs {
-		if utf8.RuneCountInString(elem) > 1024 {
+		if len(elem) > 1024 && utf8.RuneCountInString(elem) > 1024 {
 			return fmt.Errorf("'child_ids': validation rule 'maxLength(1024)' violated")
 		}
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'parent_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ParentID.IsSet() {
@@ -1729,16 +4681,16 @@ func (val *span) validate() error {
 			return fmt.Errorf("stacktrace: %w", err)
 		}
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Type.IsSet() {
 		return fmt.Errorf("'type' required")
 	}
-	if val.Subtype.IsSet() && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
+	if val.Subtype.IsSet() && len(val.Subtype.Val) > 1024 && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
 		return fmt.Errorf("'subtype': validation rule 'maxLength(1024)' violated")
 	}
-	if val.TransactionID.IsSet() && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
+	if val.TransactionID.IsSet() && len(val.TransactionID.Val) > 1024 && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
 		return fmt.Errorf("'transaction_id': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Composite.IsSet() {
@@ -1773,6 +4725,160 @@ func (val *span) processNestedSource() error {
 	return nil
 }
 
+func (val *span) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "timestamp":
+			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
+				return err
+			}
+		case "otel":
+			if err := val.OTel.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
+				return err
+			}
+		case "trace_id":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		case "action":
+			if err := s.ReadNullableString(&val.Action); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "outcome":
+			if err := s.ReadNullableString(&val.Outcome); err != nil {
+				return err
+			}
+		case "child_ids":
+			if err := s.ReadStringSliceUncached(&val.ChildIDs); err != nil {
+				return err
+			}
+		case "parent_id":
+			if err := s.ReadNullableString(&val.ParentID); err != nil {
+				return err
+			}
+		case "links":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Links = nil
+			} else {
+				if cap(val.Links) == 0 {
+					val.Links = make([]spanLink, 0, 8)
+				} else {
+					val.Links = val.Links[:0]
+				}
+				for elemMore {
+					val.Links = append(val.Links, spanLink{})
+					if err := val.Links[len(val.Links)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "stacktrace":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Stacktrace = nil
+			} else {
+				if cap(val.Stacktrace) == 0 {
+					val.Stacktrace = make([]stacktraceFrame, 0, 8)
+				} else {
+					val.Stacktrace = val.Stacktrace[:0]
+				}
+				for elemMore {
+					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
+					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "subtype":
+			if err := s.ReadNullableString(&val.Subtype); err != nil {
+				return err
+			}
+		case "transaction_id":
+			if err := s.ReadNullableString(&val.TransactionID); err != nil {
+				return err
+			}
+		case "composite":
+			if err := val.Composite.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "context":
+			if err := val.Context.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "start":
+			if err := s.ReadNullableFloat64(&val.Start); err != nil {
+				return err
+			}
+		case "sample_rate":
+			if err := s.ReadNullableFloat64(&val.SampleRate); err != nil {
+				return err
+			}
+		case "duration":
+			if err := s.ReadNullableFloat64(&val.Duration); err != nil {
+				return err
+			}
+		case "sync":
+			if err := s.ReadNullableBool(&val.Sync); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *otel) IsSet() bool {
 	return (len(val.Attributes) > 0) || val.SpanKind.IsSet()
 }
@@ -1785,18 +4891,60 @@ func (val *otel) processNestedSource() error {
 	return nil
 }
 
+func (val *otel) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "attributes":
+			if err := s.ReadMapStringAny(&val.Attributes); err != nil {
+				return err
+			}
+		case "span_kind":
+			if err := s.ReadNullableString(&val.SpanKind); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanLink) IsSet() bool {
 	return val.SpanID.IsSet() || val.TraceID.IsSet()
 }
 
 func (val *spanLink) validate() error {
-	if val.SpanID.IsSet() && utf8.RuneCountInString(val.SpanID.Val) > 1024 {
+	if val.SpanID.IsSet() && len(val.SpanID.Val) > 1024 && utf8.RuneCountInString(val.SpanID.Val) > 1024 {
 		return fmt.Errorf("'span_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.SpanID.IsSet() {
 		return fmt.Errorf("'span_id' required")
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'trace_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
@@ -1807,6 +4955,48 @@ func (val *spanLink) validate() error {
 
 func (val *spanLink) processNestedSource() error {
 	return nil
+}
+
+func (val *spanLink) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "span_id":
+			if err := s.ReadNullableStringUncached(&val.SpanID); err != nil {
+				return err
+			}
+		case "trace_id":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *spanComposite) IsSet() bool {
@@ -1836,6 +5026,52 @@ func (val *spanComposite) processNestedSource() error {
 	return nil
 }
 
+func (val *spanComposite) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "compression_strategy":
+			if err := s.ReadNullableString(&val.CompressionStrategy); err != nil {
+				return err
+			}
+		case "count":
+			if err := s.ReadNullableInt(&val.Count); err != nil {
+				return err
+			}
+		case "sum":
+			if err := s.ReadNullableFloat64(&val.Sum); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContext) IsSet() bool {
 	return (len(val.Tags) > 0) || val.Service.IsSet() || val.Message.IsSet() || val.Database.IsSet() || val.Destination.IsSet() || val.HTTP.IsSet()
 }
@@ -1845,7 +5081,7 @@ func (val *spanContext) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'tags': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -1901,12 +5137,70 @@ func (val *spanContext) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContext) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "tags":
+			if err := s.ReadMapStringAny(&val.Tags); err != nil {
+				return err
+			}
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "message":
+			if err := val.Message.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "db":
+			if err := val.Database.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "destination":
+			if err := val.Destination.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "http":
+			if err := val.HTTP.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextDatabase) IsSet() bool {
 	return val.Instance.IsSet() || val.Link.IsSet() || val.Statement.IsSet() || val.Type.IsSet() || val.User.IsSet() || val.RowsAffected.IsSet()
 }
 
 func (val *spanContextDatabase) validate() error {
-	if val.Link.IsSet() && utf8.RuneCountInString(val.Link.Val) > 1024 {
+	if val.Link.IsSet() && len(val.Link.Val) > 1024 && utf8.RuneCountInString(val.Link.Val) > 1024 {
 		return fmt.Errorf("'link': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1914,6 +5208,64 @@ func (val *spanContextDatabase) validate() error {
 
 func (val *spanContextDatabase) processNestedSource() error {
 	return nil
+}
+
+func (val *spanContextDatabase) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "instance":
+			if err := s.ReadNullableString(&val.Instance); err != nil {
+				return err
+			}
+		case "link":
+			if err := s.ReadNullableString(&val.Link); err != nil {
+				return err
+			}
+		case "statement":
+			if err := s.ReadNullableString(&val.Statement); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "user":
+			if err := s.ReadNullableString(&val.User); err != nil {
+				return err
+			}
+		case "rows_affected":
+			if err := s.ReadNullableInt(&val.RowsAffected); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *spanContextDestination) IsSet() bool {
@@ -1926,7 +5278,7 @@ func (val *spanContextDestination) validate() error {
 			return fmt.Errorf("service: %w", err)
 		}
 	}
-	if val.Address.IsSet() && utf8.RuneCountInString(val.Address.Val) > 1024 {
+	if val.Address.IsSet() && len(val.Address.Val) > 1024 && utf8.RuneCountInString(val.Address.Val) > 1024 {
 		return fmt.Errorf("'address': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1939,21 +5291,67 @@ func (val *spanContextDestination) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContextDestination) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "service":
+			if err := val.Service.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "address":
+			if err := s.ReadNullableString(&val.Address); err != nil {
+				return err
+			}
+		case "port":
+			if err := s.ReadNullableInt(&val.Port); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextDestinationService) IsSet() bool {
 	return val.Name.IsSet() || val.Resource.IsSet() || val.Type.IsSet()
 }
 
 func (val *spanContextDestinationService) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Resource.IsSet() && utf8.RuneCountInString(val.Resource.Val) > 1024 {
+	if val.Resource.IsSet() && len(val.Resource.Val) > 1024 && utf8.RuneCountInString(val.Resource.Val) > 1024 {
 		return fmt.Errorf("'resource': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Resource.IsSet() {
 		return fmt.Errorf("'resource' required")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1961,6 +5359,52 @@ func (val *spanContextDestinationService) validate() error {
 
 func (val *spanContextDestinationService) processNestedSource() error {
 	return nil
+}
+
+func (val *spanContextDestinationService) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "resource":
+			if err := s.ReadNullableString(&val.Resource); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *spanContextHTTP) IsSet() bool {
@@ -1973,7 +5417,7 @@ func (val *spanContextHTTP) validate() error {
 			return fmt.Errorf("request: %w", err)
 		}
 	}
-	if val.Method.IsSet() && utf8.RuneCountInString(val.Method.Val) > 1024 {
+	if val.Method.IsSet() && len(val.Method.Val) > 1024 && utf8.RuneCountInString(val.Method.Val) > 1024 {
 		return fmt.Errorf("'method': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Response.IsSet() {
@@ -1994,6 +5438,60 @@ func (val *spanContextHTTP) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContextHTTP) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "request":
+			if err := val.Request.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "method":
+			if err := s.ReadNullableString(&val.Method); err != nil {
+				return err
+			}
+		case "url":
+			if err := s.ReadNullableString(&val.URL); err != nil {
+				return err
+			}
+		case "response":
+			if err := val.Response.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "status_code":
+			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextHTTPRequest) IsSet() bool {
 	return val.Body.IsSet() || val.ID.IsSet()
 }
@@ -2006,6 +5504,48 @@ func (val *spanContextHTTPRequest) processNestedSource() error {
 	return nil
 }
 
+func (val *spanContextHTTPRequest) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "body":
+			if err := s.ReadNullableInterface(&val.Body); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *spanContextHTTPResponse) IsSet() bool {
 	return val.Headers.IsSet() || val.DecodedBodySize.IsSet() || val.EncodedBodySize.IsSet() || val.StatusCode.IsSet() || val.TransferSize.IsSet()
 }
@@ -2016,6 +5556,60 @@ func (val *spanContextHTTPResponse) validate() error {
 
 func (val *spanContextHTTPResponse) processNestedSource() error {
 	return nil
+}
+
+func (val *spanContextHTTPResponse) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "headers":
+			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
+				return err
+			}
+		case "decoded_body_size":
+			if err := s.ReadNullableInt(&val.DecodedBodySize); err != nil {
+				return err
+			}
+		case "encoded_body_size":
+			if err := s.ReadNullableInt(&val.EncodedBodySize); err != nil {
+				return err
+			}
+		case "status_code":
+			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
+				return err
+			}
+		case "transfer_size":
+			if err := s.ReadNullableInt(&val.TransferSize); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionRoot) IsSet() bool {
@@ -2041,6 +5635,44 @@ func (val *transactionRoot) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "transaction":
+			if err := val.Transaction.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transaction) IsSet() bool {
 	return val.Marks.IsSet() || val.Timestamp.IsSet() || val.OTel.IsSet() || (len(val.Links) > 0) || val.TraceID.IsSet() || val.ID.IsSet() || val.ParentID.IsSet() || val.Name.IsSet() || val.Type.IsSet() || val.Result.IsSet() || (len(val.DroppedSpanStats) > 0) || val.Outcome.IsSet() || val.FAAS.IsSet() || val.Session.IsSet() || val.Context.IsSet() || val.UserExperience.IsSet() || val.SpanCount.IsSet() || val.SampleRate.IsSet() || val.Duration.IsSet() || val.Sampled.IsSet()
 }
@@ -2064,31 +5696,31 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("links: %w", err)
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'trace_id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
 		return fmt.Errorf("'trace_id' required")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'parent_id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'type': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Type.IsSet() {
 		return fmt.Errorf("'type' required")
 	}
-	if val.Result.IsSet() && utf8.RuneCountInString(val.Result.Val) > 1024 {
+	if val.Result.IsSet() && len(val.Result.Val) > 1024 && utf8.RuneCountInString(val.Result.Val) > 1024 {
 		return fmt.Errorf("'result': validation rule 'maxLength(1024)' violated")
 	}
 	for _, elem := range val.DroppedSpanStats {
@@ -2173,6 +5805,160 @@ func (val *transaction) processNestedSource() error {
 	return nil
 }
 
+func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "marks":
+			if err := val.Marks.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "timestamp":
+			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
+				return err
+			}
+		case "otel":
+			if err := val.OTel.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "links":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.Links = nil
+			} else {
+				if cap(val.Links) == 0 {
+					val.Links = make([]spanLink, 0, 8)
+				} else {
+					val.Links = val.Links[:0]
+				}
+				for elemMore {
+					val.Links = append(val.Links, spanLink{})
+					if err := val.Links[len(val.Links)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "trace_id":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		case "id":
+			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
+				return err
+			}
+		case "parent_id":
+			if err := s.ReadNullableStringUncached(&val.ParentID); err != nil {
+				return err
+			}
+		case "name":
+			if err := s.ReadNullableString(&val.Name); err != nil {
+				return err
+			}
+		case "type":
+			if err := s.ReadNullableString(&val.Type); err != nil {
+				return err
+			}
+		case "result":
+			if err := s.ReadNullableString(&val.Result); err != nil {
+				return err
+			}
+		case "dropped_spans_stats":
+			elemMore, err := s.ReadArrayStart()
+			if err != nil {
+				return err
+			}
+			if !elemMore {
+				val.DroppedSpanStats = nil
+			} else {
+				if cap(val.DroppedSpanStats) == 0 {
+					val.DroppedSpanStats = make([]transactionDroppedSpanStats, 0, 8)
+				} else {
+					val.DroppedSpanStats = val.DroppedSpanStats[:0]
+				}
+				for elemMore {
+					val.DroppedSpanStats = append(val.DroppedSpanStats, transactionDroppedSpanStats{})
+					if err := val.DroppedSpanStats[len(val.DroppedSpanStats)-1].DecodeJSON(s); err != nil {
+						return err
+					}
+					elemMore, err = s.ReadArrayMore()
+					if err != nil {
+						return err
+					}
+				}
+			}
+		case "outcome":
+			if err := s.ReadNullableString(&val.Outcome); err != nil {
+				return err
+			}
+		case "faas":
+			if err := val.FAAS.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "session":
+			if err := val.Session.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "context":
+			if err := val.Context.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "experience":
+			if err := val.UserExperience.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "span_count":
+			if err := val.SpanCount.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "sample_rate":
+			if err := s.ReadNullableFloat64(&val.SampleRate); err != nil {
+				return err
+			}
+		case "duration":
+			if err := s.ReadNullableFloat64(&val.Duration); err != nil {
+				return err
+			}
+		case "sampled":
+			if err := s.ReadNullableBool(&val.Sampled); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionMarks) IsSet() bool {
 	return (len(val.Events) > 0)
 }
@@ -2183,6 +5969,10 @@ func (val *transactionMarks) validate() error {
 
 func (val *transactionMarks) processNestedSource() error {
 	return nil
+}
+
+func (val *transactionMarks) DecodeJSON(s *decoder.Scanner) error {
+	return val.decodeJSON(s)
 }
 
 func (val *transactionMarkEvents) IsSet() bool {
@@ -2197,18 +5987,22 @@ func (val *transactionMarkEvents) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionMarkEvents) DecodeJSON(s *decoder.Scanner) error {
+	return val.decodeJSON(s)
+}
+
 func (val *transactionDroppedSpanStats) IsSet() bool {
 	return val.DestinationServiceResource.IsSet() || val.ServiceTargetType.IsSet() || val.ServiceTargetName.IsSet() || val.Outcome.IsSet() || val.Duration.IsSet()
 }
 
 func (val *transactionDroppedSpanStats) validate() error {
-	if val.DestinationServiceResource.IsSet() && utf8.RuneCountInString(val.DestinationServiceResource.Val) > 1024 {
+	if val.DestinationServiceResource.IsSet() && len(val.DestinationServiceResource.Val) > 1024 && utf8.RuneCountInString(val.DestinationServiceResource.Val) > 1024 {
 		return fmt.Errorf("'destination_service_resource': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ServiceTargetType.IsSet() && utf8.RuneCountInString(val.ServiceTargetType.Val) > 512 {
+	if val.ServiceTargetType.IsSet() && len(val.ServiceTargetType.Val) > 512 && utf8.RuneCountInString(val.ServiceTargetType.Val) > 512 {
 		return fmt.Errorf("'service_target_type': validation rule 'maxLength(512)' violated")
 	}
-	if val.ServiceTargetName.IsSet() && utf8.RuneCountInString(val.ServiceTargetName.Val) > 512 {
+	if val.ServiceTargetName.IsSet() && len(val.ServiceTargetName.Val) > 512 && utf8.RuneCountInString(val.ServiceTargetName.Val) > 512 {
 		return fmt.Errorf("'service_target_name': validation rule 'maxLength(512)' violated")
 	}
 	if val.Outcome.Val != "" {
@@ -2238,6 +6032,60 @@ func (val *transactionDroppedSpanStats) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionDroppedSpanStats) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "destination_service_resource":
+			if err := s.ReadNullableString(&val.DestinationServiceResource); err != nil {
+				return err
+			}
+		case "service_target_type":
+			if err := s.ReadNullableString(&val.ServiceTargetType); err != nil {
+				return err
+			}
+		case "service_target_name":
+			if err := s.ReadNullableString(&val.ServiceTargetName); err != nil {
+				return err
+			}
+		case "outcome":
+			if err := s.ReadNullableString(&val.Outcome); err != nil {
+				return err
+			}
+		case "duration":
+			if err := val.Duration.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionDroppedSpansDuration) IsSet() bool {
 	return val.Count.IsSet() || val.Sum.IsSet()
 }
@@ -2261,6 +6109,48 @@ func (val *transactionDroppedSpansDuration) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionDroppedSpansDuration) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "count":
+			if err := s.ReadNullableInt(&val.Count); err != nil {
+				return err
+			}
+		case "sum":
+			if err := val.Sum.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionDroppedSpansDurationSum) IsSet() bool {
 	return val.Us.IsSet()
 }
@@ -2276,12 +6166,50 @@ func (val *transactionDroppedSpansDurationSum) processNestedSource() error {
 	return nil
 }
 
+func (val *transactionDroppedSpansDurationSum) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "us":
+			if err := s.ReadNullableInt(&val.Us); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionSession) IsSet() bool {
 	return val.ID.IsSet() || val.Sequence.IsSet()
 }
 
 func (val *transactionSession) validate() error {
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
@@ -2295,6 +6223,48 @@ func (val *transactionSession) validate() error {
 
 func (val *transactionSession) processNestedSource() error {
 	return nil
+}
+
+func (val *transactionSession) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "id":
+			if err := s.ReadNullableString(&val.ID); err != nil {
+				return err
+			}
+		case "sequence":
+			if err := s.ReadNullableInt(&val.Sequence); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *transactionUserExperience) IsSet() bool {
@@ -2324,6 +6294,56 @@ func (val *transactionUserExperience) processNestedSource() error {
 		return fmt.Errorf("longtask: %w", err)
 	}
 	return nil
+}
+
+func (val *transactionUserExperience) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "cls":
+			if err := s.ReadNullableFloat64(&val.CumulativeLayoutShift); err != nil {
+				return err
+			}
+		case "fid":
+			if err := s.ReadNullableFloat64(&val.FirstInputDelay); err != nil {
+				return err
+			}
+		case "longtask":
+			if err := val.Longtask.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "tbt":
+			if err := s.ReadNullableFloat64(&val.TotalBlockingTime); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *longtaskMetrics) IsSet() bool {
@@ -2356,6 +6376,52 @@ func (val *longtaskMetrics) processNestedSource() error {
 	return nil
 }
 
+func (val *longtaskMetrics) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "count":
+			if err := s.ReadNullableInt64(&val.Count); err != nil {
+				return err
+			}
+		case "max":
+			if err := s.ReadNullableFloat64(&val.Max); err != nil {
+				return err
+			}
+		case "sum":
+			if err := s.ReadNullableFloat64(&val.Sum); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *transactionSpanCount) IsSet() bool {
 	return val.Dropped.IsSet() || val.Started.IsSet()
 }
@@ -2369,6 +6435,48 @@ func (val *transactionSpanCount) validate() error {
 
 func (val *transactionSpanCount) processNestedSource() error {
 	return nil
+}
+
+func (val *transactionSpanCount) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "dropped":
+			if err := s.ReadNullableInt(&val.Dropped); err != nil {
+				return err
+			}
+		case "started":
+			if err := s.ReadNullableInt(&val.Started); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (val *logRoot) IsSet() bool {
@@ -2394,6 +6502,44 @@ func (val *logRoot) processNestedSource() error {
 	return nil
 }
 
+func (val *logRoot) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "log":
+			if err := val.Log.DecodeJSON(s); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *log) IsSet() bool {
 	return (len(val.Labels) > 0) || val.Timestamp.IsSet() || val.EcsLogServiceFields.IsSet() || val.EcsLogErrorFields.IsSet() || val.EcsLogEventFields.IsSet() || val.EcsLogProcessFields.IsSet() || val.TraceID.IsSet() || val.TransactionID.IsSet() || val.SpanID.IsSet() || val.Message.IsSet() || val.FAAS.IsSet() || val.EcsLogLogFields.IsSet()
 }
@@ -2403,7 +6549,7 @@ func (val *log) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'labels': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -2432,13 +6578,13 @@ func (val *log) validate() error {
 			return fmt.Errorf("ecslogprocessfields: %w", err)
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'trace.id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.TransactionID.IsSet() && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
+	if val.TransactionID.IsSet() && len(val.TransactionID.Val) > 1024 && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
 		return fmt.Errorf("'transaction.id': validation rule 'maxLength(1024)' violated")
 	}
-	if val.SpanID.IsSet() && utf8.RuneCountInString(val.SpanID.Val) > 1024 {
+	if val.SpanID.IsSet() && len(val.SpanID.Val) > 1024 && utf8.RuneCountInString(val.SpanID.Val) > 1024 {
 		return fmt.Errorf("'span.id': validation rule 'maxLength(1024)' violated")
 	}
 	if val.FAAS.IsSet() {
@@ -2476,21 +6622,159 @@ func (val *log) processNestedSource() error {
 	return nil
 }
 
+func (val *log) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "labels":
+			if err := s.ReadMapStringAny(&val.Labels); err != nil {
+				return err
+			}
+		case "@timestamp":
+			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
+				return err
+			}
+		case "trace.id":
+			if err := s.ReadNullableString(&val.TraceID); err != nil {
+				return err
+			}
+		case "transaction.id":
+			if err := s.ReadNullableString(&val.TransactionID); err != nil {
+				return err
+			}
+		case "span.id":
+			if err := s.ReadNullableStringUncached(&val.SpanID); err != nil {
+				return err
+			}
+		case "message":
+			if err := s.ReadNullableString(&val.Message); err != nil {
+				return err
+			}
+		case "faas":
+			if err := val.FAAS.DecodeJSON(s); err != nil {
+				return err
+			}
+		case "service":
+			if err := s.ReadMapStringAny(&val.EcsLogServiceFields.NestedStruct); err != nil {
+				return err
+			}
+		case "service.name":
+			if err := s.ReadNullableString(&val.EcsLogServiceFields.ServiceName); err != nil {
+				return err
+			}
+		case "service.version":
+			if err := s.ReadNullableString(&val.EcsLogServiceFields.ServiceVersion); err != nil {
+				return err
+			}
+		case "service.environment":
+			if err := s.ReadNullableString(&val.EcsLogServiceFields.ServiceEnvironment); err != nil {
+				return err
+			}
+		case "service.node.name":
+			if err := s.ReadNullableString(&val.EcsLogServiceFields.ServiceNodeName); err != nil {
+				return err
+			}
+		case "error":
+			if err := s.ReadMapStringAny(&val.EcsLogErrorFields.NestedStruct); err != nil {
+				return err
+			}
+		case "error.type":
+			if err := s.ReadNullableString(&val.EcsLogErrorFields.ErrorType); err != nil {
+				return err
+			}
+		case "error.message":
+			if err := s.ReadNullableString(&val.EcsLogErrorFields.ErrorMessage); err != nil {
+				return err
+			}
+		case "error.stack_trace":
+			if err := s.ReadNullableString(&val.EcsLogErrorFields.ErrorStacktrace); err != nil {
+				return err
+			}
+		case "event":
+			if err := s.ReadMapStringAny(&val.EcsLogEventFields.NestedStruct); err != nil {
+				return err
+			}
+		case "event.dataset":
+			if err := s.ReadNullableString(&val.EcsLogEventFields.EventDataset); err != nil {
+				return err
+			}
+		case "process":
+			if err := s.ReadMapStringAny(&val.EcsLogProcessFields.NestedStruct); err != nil {
+				return err
+			}
+		case "process.thread.name":
+			if err := s.ReadNullableString(&val.EcsLogProcessFields.ProcessThreadName); err != nil {
+				return err
+			}
+		case "log":
+			if err := s.ReadMapStringAny(&val.EcsLogLogFields.NestedStruct); err != nil {
+				return err
+			}
+		case "log.level":
+			if err := s.ReadNullableString(&val.EcsLogLogFields.Level); err != nil {
+				return err
+			}
+		case "log.logger":
+			if err := s.ReadNullableString(&val.EcsLogLogFields.Logger); err != nil {
+				return err
+			}
+		case "log.origin.file.name":
+			if err := s.ReadNullableString(&val.EcsLogLogFields.OriginFileName); err != nil {
+				return err
+			}
+		case "log.origin.function":
+			if err := s.ReadNullableString(&val.EcsLogLogFields.OriginFunction); err != nil {
+				return err
+			}
+		case "log.origin.file.line":
+			if err := s.ReadNullableInt(&val.EcsLogLogFields.OriginFileLine); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *EcsLogServiceFields) IsSet() bool {
 	return (len(val.NestedStruct) > 0) || val.ServiceName.IsSet() || val.ServiceVersion.IsSet() || val.ServiceEnvironment.IsSet() || val.ServiceNodeName.IsSet()
 }
 
 func (val *EcsLogServiceFields) validate() error {
-	if val.ServiceName.IsSet() && utf8.RuneCountInString(val.ServiceName.Val) > 1024 {
+	if val.ServiceName.IsSet() && len(val.ServiceName.Val) > 1024 && utf8.RuneCountInString(val.ServiceName.Val) > 1024 {
 		return fmt.Errorf("'service.name': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ServiceVersion.IsSet() && utf8.RuneCountInString(val.ServiceVersion.Val) > 1024 {
+	if val.ServiceVersion.IsSet() && len(val.ServiceVersion.Val) > 1024 && utf8.RuneCountInString(val.ServiceVersion.Val) > 1024 {
 		return fmt.Errorf("'service.version': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ServiceEnvironment.IsSet() && utf8.RuneCountInString(val.ServiceEnvironment.Val) > 1024 {
+	if val.ServiceEnvironment.IsSet() && len(val.ServiceEnvironment.Val) > 1024 && utf8.RuneCountInString(val.ServiceEnvironment.Val) > 1024 {
 		return fmt.Errorf("'service.environment': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ServiceNodeName.IsSet() && utf8.RuneCountInString(val.ServiceNodeName.Val) > 1024 {
+	if val.ServiceNodeName.IsSet() && len(val.ServiceNodeName.Val) > 1024 && utf8.RuneCountInString(val.ServiceNodeName.Val) > 1024 {
 		return fmt.Errorf("'service.node.name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2517,6 +6801,60 @@ func (val *EcsLogServiceFields) processNestedSource() error {
 	return nil
 }
 
+func (val *EcsLogServiceFields) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "service":
+			if err := s.ReadMapStringAny(&val.NestedStruct); err != nil {
+				return err
+			}
+		case "service.name":
+			if err := s.ReadNullableString(&val.ServiceName); err != nil {
+				return err
+			}
+		case "service.version":
+			if err := s.ReadNullableString(&val.ServiceVersion); err != nil {
+				return err
+			}
+		case "service.environment":
+			if err := s.ReadNullableString(&val.ServiceEnvironment); err != nil {
+				return err
+			}
+		case "service.node.name":
+			if err := s.ReadNullableString(&val.ServiceNodeName); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *EcsLogErrorFields) IsSet() bool {
 	return (len(val.NestedStruct) > 0) || val.ErrorType.IsSet() || val.ErrorMessage.IsSet() || val.ErrorStacktrace.IsSet()
 }
@@ -2541,12 +6879,62 @@ func (val *EcsLogErrorFields) processNestedSource() error {
 	return nil
 }
 
+func (val *EcsLogErrorFields) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "error":
+			if err := s.ReadMapStringAny(&val.NestedStruct); err != nil {
+				return err
+			}
+		case "error.type":
+			if err := s.ReadNullableString(&val.ErrorType); err != nil {
+				return err
+			}
+		case "error.message":
+			if err := s.ReadNullableString(&val.ErrorMessage); err != nil {
+				return err
+			}
+		case "error.stack_trace":
+			if err := s.ReadNullableString(&val.ErrorStacktrace); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *EcsLogEventFields) IsSet() bool {
 	return (len(val.NestedStruct) > 0) || val.EventDataset.IsSet()
 }
 
 func (val *EcsLogEventFields) validate() error {
-	if val.EventDataset.IsSet() && utf8.RuneCountInString(val.EventDataset.Val) > 1024 {
+	if val.EventDataset.IsSet() && len(val.EventDataset.Val) > 1024 && utf8.RuneCountInString(val.EventDataset.Val) > 1024 {
 		return fmt.Errorf("'event.dataset': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2562,12 +6950,54 @@ func (val *EcsLogEventFields) processNestedSource() error {
 	return nil
 }
 
+func (val *EcsLogEventFields) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "event":
+			if err := s.ReadMapStringAny(&val.NestedStruct); err != nil {
+				return err
+			}
+		case "event.dataset":
+			if err := s.ReadNullableString(&val.EventDataset); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *EcsLogProcessFields) IsSet() bool {
 	return (len(val.NestedStruct) > 0) || val.ProcessThreadName.IsSet()
 }
 
 func (val *EcsLogProcessFields) validate() error {
-	if val.ProcessThreadName.IsSet() && utf8.RuneCountInString(val.ProcessThreadName.Val) > 1024 {
+	if val.ProcessThreadName.IsSet() && len(val.ProcessThreadName.Val) > 1024 && utf8.RuneCountInString(val.ProcessThreadName.Val) > 1024 {
 		return fmt.Errorf("'process.thread.name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2585,18 +7015,60 @@ func (val *EcsLogProcessFields) processNestedSource() error {
 	return nil
 }
 
+func (val *EcsLogProcessFields) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "process":
+			if err := s.ReadMapStringAny(&val.NestedStruct); err != nil {
+				return err
+			}
+		case "process.thread.name":
+			if err := s.ReadNullableString(&val.ProcessThreadName); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
+}
+
 func (val *EcsLogLogFields) IsSet() bool {
 	return (len(val.NestedStruct) > 0) || val.Level.IsSet() || val.Logger.IsSet() || val.OriginFileName.IsSet() || val.OriginFunction.IsSet() || val.OriginFileLine.IsSet()
 }
 
 func (val *EcsLogLogFields) validate() error {
-	if val.Level.IsSet() && utf8.RuneCountInString(val.Level.Val) > 1024 {
+	if val.Level.IsSet() && len(val.Level.Val) > 1024 && utf8.RuneCountInString(val.Level.Val) > 1024 {
 		return fmt.Errorf("'log.level': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Logger.IsSet() && utf8.RuneCountInString(val.Logger.Val) > 1024 {
+	if val.Logger.IsSet() && len(val.Logger.Val) > 1024 && utf8.RuneCountInString(val.Logger.Val) > 1024 {
 		return fmt.Errorf("'log.logger': validation rule 'maxLength(1024)' violated")
 	}
-	if val.OriginFileName.IsSet() && utf8.RuneCountInString(val.OriginFileName.Val) > 1024 {
+	if val.OriginFileName.IsSet() && len(val.OriginFileName.Val) > 1024 && utf8.RuneCountInString(val.OriginFileName.Val) > 1024 {
 		return fmt.Errorf("'log.origin.file.name': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2637,4 +7109,62 @@ func (val *EcsLogLogFields) processNestedSource() error {
 		}
 	}
 	return nil
+}
+
+func (val *EcsLogLogFields) DecodeJSON(s *decoder.Scanner) error {
+	more, err := s.ReadObjectStart()
+	if err != nil || !more {
+		return err
+	}
+	for {
+		key, err := s.ReadKey()
+		if err != nil {
+			return err
+		}
+		folded := false
+	dispatch:
+		switch string(key) {
+		case "log":
+			if err := s.ReadMapStringAny(&val.NestedStruct); err != nil {
+				return err
+			}
+		case "log.level":
+			if err := s.ReadNullableString(&val.Level); err != nil {
+				return err
+			}
+		case "log.logger":
+			if err := s.ReadNullableString(&val.Logger); err != nil {
+				return err
+			}
+		case "log.origin.file.name":
+			if err := s.ReadNullableString(&val.OriginFileName); err != nil {
+				return err
+			}
+		case "log.origin.function":
+			if err := s.ReadNullableString(&val.OriginFunction); err != nil {
+				return err
+			}
+		case "log.origin.file.line":
+			if err := s.ReadNullableInt(&val.OriginFileLine); err != nil {
+				return err
+			}
+		default:
+			var foldBuf [64]byte
+			if !folded && decoder.FoldASCII(key, &foldBuf) {
+				key = foldBuf[:len(key)]
+				folded = true
+				goto dispatch
+			}
+			if err := s.SkipValue(); err != nil {
+				return err
+			}
+		}
+		more, err = s.ReadObjectMore()
+		if err != nil {
+			return err
+		}
+		if !more {
+			return nil
+		}
+	}
 }

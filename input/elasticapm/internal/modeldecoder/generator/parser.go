@@ -49,9 +49,11 @@ type Parsed struct {
 }
 
 type structType struct {
-	name    string
-	comment string
-	fields  []structField
+	name             string
+	comment          string
+	fields           []structField
+	hasUnmarshalJSON bool
+	hasDecodeJSON    bool
 }
 
 type structField struct {
@@ -180,6 +182,14 @@ func parse(pkg *packages.Package, parsed *Parsed) error {
 						}
 					}
 					named := obj.(*types.TypeName).Type().(*types.Named)
+					for i := 0; i < named.NumMethods(); i++ {
+						switch named.Method(i).Name() {
+						case "UnmarshalJSON":
+							st.hasUnmarshalJSON = true
+						case "decodeJSON":
+							st.hasDecodeJSON = true
+						}
+					}
 					typesStruct, ok := named.Underlying().(*types.Struct)
 					if !ok {
 						return fmt.Errorf("unhandled type %T", named.Underlying())

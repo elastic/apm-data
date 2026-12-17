@@ -34,8 +34,26 @@ import (
 
 // DecodeNestedMetadata decodes metadata from d, updating out.
 func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	root := &metadataRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
+	var root metadataRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback metadataRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metadataRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -49,8 +67,26 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 //
 // DecodeNestedError should be used when the stream in the decoder contains the `error` key
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &errorRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
+	var root errorRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback errorRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback errorRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -67,8 +103,26 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 //
 // DecodeNestedTransaction should be used when the decoder contains the `transaction` key
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &transactionRoot{}
-	if err := d.Decode(root); err != nil && err != io.EOF {
+	var root transactionRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback transactionRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback transactionRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -644,8 +698,27 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 }
 
 func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame) {
-	for idx, eventFrame := range from {
-		fr := &modelpb.StacktraceFrame{}
+	if len(from) == 0 {
+		return
+	}
+	frames := make([]modelpb.StacktraceFrame, len(from))
+	numInts := 0
+	for i := range from {
+		if from[i].ColumnNumber.IsSet() {
+			numInts++
+		}
+		if from[i].LineNumber.IsSet() {
+			numInts++
+		}
+	}
+	var ints []uint32
+	if numInts > 0 {
+		ints = make([]uint32, numInts)
+	}
+	intIdx := 0
+	for idx := range from {
+		eventFrame := &from[idx]
+		fr := &frames[idx]
 		if eventFrame.AbsPath.IsSet() {
 			fr.AbsPath = eventFrame.AbsPath.Val
 		}
@@ -653,8 +726,9 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 			fr.Classname = eventFrame.Classname.Val
 		}
 		if eventFrame.ColumnNumber.IsSet() {
-			val := uint32(eventFrame.ColumnNumber.Val)
-			fr.Colno = &val
+			ints[intIdx] = uint32(eventFrame.ColumnNumber.Val)
+			fr.Colno = &ints[intIdx]
+			intIdx++
 		}
 		if eventFrame.ContextLine.IsSet() {
 			fr.ContextLine = eventFrame.ContextLine.Val
@@ -666,19 +740,18 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 			fr.Function = eventFrame.Function.Val
 		}
 		if eventFrame.LineNumber.IsSet() {
-			val := uint32(eventFrame.LineNumber.Val)
-			fr.Lineno = &val
+			ints[intIdx] = uint32(eventFrame.LineNumber.Val)
+			fr.Lineno = &ints[intIdx]
+			intIdx++
 		}
 		if eventFrame.Module.IsSet() {
 			fr.Module = eventFrame.Module.Val
 		}
 		if len(eventFrame.PostContext) > 0 {
-			fr.PostContext = make([]string, len(eventFrame.PostContext))
-			copy(fr.PostContext, eventFrame.PostContext)
+			fr.PostContext = eventFrame.PostContext
 		}
 		if len(eventFrame.PreContext) > 0 {
-			fr.PreContext = make([]string, len(eventFrame.PreContext))
-			copy(fr.PreContext, eventFrame.PreContext)
+			fr.PreContext = eventFrame.PreContext
 		}
 		out[idx] = fr
 	}

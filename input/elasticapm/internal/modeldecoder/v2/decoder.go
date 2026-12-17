@@ -23,9 +23,9 @@ import (
 	"io"
 	"net/http"
 	"net/textproto"
-	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
@@ -52,42 +52,137 @@ var metricTypeText = map[string]modelpb.MetricType{
 	"summary":   modelpb.MetricType_METRIC_TYPE_SUMMARY,
 }
 
-var (
-	// reForServiceTargetExpr regex will capture service target type and name
-	// Service target type comprises of only lowercase alphabets
-	// Service target name comprises of all word characters
-	reForServiceTargetExpr = regexp.MustCompile(`^([a-z0-9]+)(?:/(\w+))?$`)
-)
-
 // DecodeMetadata decodes metadata from d, updating out.
 //
 // DecodeMetadata should be used when the the stream in the decoder does not contain the
 // `metadata` key, but only the metadata data.
 func DecodeMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	return decodeMetadata(decodeIntoMetadata, d, out)
+	var m metadataRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := m.Metadata.DecodeJSON(&s); decErr != nil {
+				var fallback metadata
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metadata
+		err = d.Decode(&fallback)
+		m.Metadata = fallback
+	}
+	if err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	}
+	if err := m.validate(); err != nil {
+		return modeldecoder.NewValidationErr(err)
+	}
+	mapToMetadataModel(&m.Metadata, out)
+	return err
 }
 
 // DecodeNestedMetadata decodes metadata from d, updating out.
 //
 // DecodeNestedMetadata should be used when the stream in the decoder contains the `metadata` key
 func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
-	return decodeMetadata(decodeIntoMetadataRoot, d, out)
+	var m metadataRoot
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := m.DecodeJSON(&s); decErr != nil {
+				var fallback metadataRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metadataRoot
+		err = d.Decode(&fallback)
+		m = fallback
+	}
+	if err != nil && err != io.EOF {
+		return modeldecoder.NewDecoderErrFromJSONIter(err)
+	}
+	if err := m.validate(); err != nil {
+		return modeldecoder.NewValidationErr(err)
+	}
+	mapToMetadataModel(&m.Metadata, out)
+	return err
+}
+
+const (
+	defaultStacktraceScratchCap = 32
+	maxPooledStacktraceFrames   = 256
+)
+
+var stacktraceScratchPool = sync.Pool{
+	New: func() any {
+		s := make([]stacktraceFrame, 0, defaultStacktraceScratchCap)
+		return &s
+	},
+}
+
+func getStacktraceScratch() *[]stacktraceFrame {
+	return stacktraceScratchPool.Get().(*[]stacktraceFrame)
+}
+
+func putStacktraceScratch(sp *[]stacktraceFrame, s []stacktraceFrame) {
+	if cap(s) > 0 && cap(s) <= maxPooledStacktraceFrames {
+		clear(s)
+		*sp = s[:0]
+		stacktraceScratchPool.Put(sp)
+	} else if cap(*sp) > 0 && cap(*sp) <= maxPooledStacktraceFrames {
+		clear(*sp)
+		*sp = (*sp)[:0]
+		stacktraceScratchPool.Put(sp)
+	}
 }
 
 // DecodeNestedError decodes an error from d, appending it to batch.
 //
 // DecodeNestedError should be used when the stream in the decoder contains the `error` key
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &errorRoot{}
-	err := d.Decode(root)
+	var root errorRoot
+	sp := getStacktraceScratch()
+	root.Error.Log.Stacktrace = (*sp)[:0]
+	var err error
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback errorRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback errorRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
 	if err != nil && err != io.EOF {
+		putStacktraceScratch(sp, root.Error.Log.Stacktrace)
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
+		putStacktraceScratch(sp, root.Error.Log.Stacktrace)
 		return modeldecoder.NewValidationErr(err)
 	}
 	event := input.Base.CloneVT()
 	mapToErrorModel(&root.Error, event)
+	putStacktraceScratch(sp, root.Error.Log.Stacktrace)
 	*batch = append(*batch, event)
 	return err
 }
@@ -96,9 +191,26 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 //
 // DecodeNestedMetricset should be used when the stream in the decoder contains the `metricset` key
 func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &metricsetRoot{}
+	var root metricsetRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback metricsetRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback metricsetRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -115,16 +227,38 @@ func DecodeNestedMetricset(d decoder.Decoder, input *modeldecoder.Input, batch *
 //
 // DecodeNestedSpan should be used when the stream in the decoder contains the `span` key
 func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &spanRoot{}
+	var root spanRoot
+	sp := getStacktraceScratch()
+	root.Span.Stacktrace = (*sp)[:0]
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback spanRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback spanRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
+		putStacktraceScratch(sp, root.Span.Stacktrace)
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
+		putStacktraceScratch(sp, root.Span.Stacktrace)
 		return modeldecoder.NewValidationErr(err)
 	}
 	event := input.Base.CloneVT()
 	mapToSpanModel(&root.Span, event)
+	putStacktraceScratch(sp, root.Span.Stacktrace)
 	*batch = append(*batch, event)
 	return err
 }
@@ -133,9 +267,26 @@ func DecodeNestedSpan(d decoder.Decoder, input *modeldecoder.Input, batch *model
 //
 // DecodeNestedTransaction should be used when the stream in the decoder contains the `transaction` key
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &transactionRoot{}
+	var root transactionRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback transactionRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback transactionRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	if err := root.validate(); err != nil {
@@ -151,9 +302,26 @@ func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch
 //
 // DecodeNestedLog should be used when the stream in the decoder contains the `log` key
 func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
-	root := &logRoot{}
+	var root logRoot
 	var err error
-	if err = d.Decode(root); err != nil && err != io.EOF {
+	if bd, ok := d.(decoder.BytesDecoder); ok {
+		if line, streamErr, hasData := bd.NextJSONBytes(); !hasData {
+			err = streamErr
+		} else {
+			s := decoder.NewScannerWithCache(line, bd.StringCache())
+			if decErr := root.DecodeJSON(&s); decErr != nil {
+				var fallback logRoot
+				err = bd.FallbackDecodeError(line, &fallback, decErr)
+			} else {
+				err = streamErr
+			}
+		}
+	} else {
+		var fallback logRoot
+		err = d.Decode(&fallback)
+		root = fallback
+	}
+	if err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErrFromJSONIter(err)
 	}
 	// Flatten any nested source to set the values for the flat fields
@@ -167,27 +335,6 @@ func DecodeNestedLog(d decoder.Decoder, input *modeldecoder.Input, batch *modelp
 	mapToLogModel(&root.Log, event)
 	*batch = append(*batch, event)
 	return err
-}
-
-func decodeMetadata(decFn func(d decoder.Decoder, m *metadataRoot) error, d decoder.Decoder, out *modelpb.APMEvent) error {
-	m := &metadataRoot{}
-	var err error
-	if err = decFn(d, m); err != nil && err != io.EOF {
-		return modeldecoder.NewDecoderErrFromJSONIter(err)
-	}
-	if err := m.validate(); err != nil {
-		return modeldecoder.NewValidationErr(err)
-	}
-	mapToMetadataModel(&m.Metadata, out)
-	return err
-}
-
-func decodeIntoMetadata(d decoder.Decoder, m *metadataRoot) error {
-	return d.Decode(&m.Metadata)
-}
-
-func decodeIntoMetadataRoot(d decoder.Decoder, m *metadataRoot) error {
-	return d.Decode(m)
 }
 
 func mapToFAASModel(from faas, faas *modelpb.Faas) {
@@ -958,9 +1105,18 @@ func mapToAgentModel(from contextServiceAgent, out **modelpb.Agent) {
 	}
 }
 
+type spanEventAlloc struct {
+	span        modelpb.Span
+	event       modelpb.Event
+	trace       modelpb.Trace
+	transaction modelpb.Transaction
+	sync        bool
+}
+
 func mapToSpanModel(from *span, event *modelpb.APMEvent) {
-	out := modelpb.Span{}
-	event.Span = &out
+	alloc := new(spanEventAlloc)
+	out := &alloc.span
+	event.Span = out
 
 	// map span specific data
 	if !from.Action.IsSet() && !from.Subtype.IsSet() {
@@ -1149,7 +1305,7 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 	}
 	if from.Duration.IsSet() {
 		if event.Event == nil {
-			event.Event = &modelpb.Event{}
+			event.Event = &alloc.event
 		}
 		event.Event.Duration = uint64(from.Duration.Val * float64(time.Millisecond))
 	}
@@ -1160,7 +1316,7 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 		out.Name = from.Name.Val
 	}
 	if event.Event == nil {
-		event.Event = &modelpb.Event{}
+		event.Event = &alloc.event
 	}
 	if from.Outcome.IsSet() {
 		event.Event.Outcome = from.Outcome.Val
@@ -1196,8 +1352,8 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 		mapToStacktraceModel(from.Stacktrace, out.Stacktrace)
 	}
 	if from.Sync.IsSet() {
-		val := from.Sync.Val
-		out.Sync = &val
+		alloc.sync = from.Sync.Val
+		out.Sync = &alloc.sync
 	}
 	if !from.Timestamp.Val.IsZero() {
 		event.Timestamp = modelpb.FromTime(from.Timestamp.Val)
@@ -1208,11 +1364,11 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 		event.Timestamp += uint64(float64(time.Millisecond) * from.Start.Val)
 	}
 	if from.TraceID.IsSet() {
-		event.Trace = &modelpb.Trace{}
+		event.Trace = &alloc.trace
 		event.Trace.Id = from.TraceID.Val
 	}
 	if from.TransactionID.IsSet() {
-		event.Transaction = &modelpb.Transaction{}
+		event.Transaction = &alloc.transaction
 		event.Transaction.Id = from.TransactionID.Val
 	}
 	if from.OTel.IsSet() {
@@ -1228,8 +1384,27 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 }
 
 func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame) {
-	for idx, eventFrame := range from {
-		fr := &modelpb.StacktraceFrame{}
+	if len(from) == 0 {
+		return
+	}
+	frames := make([]modelpb.StacktraceFrame, len(from))
+	numInts := 0
+	for i := range from {
+		if from[i].ColumnNumber.IsSet() {
+			numInts++
+		}
+		if from[i].LineNumber.IsSet() {
+			numInts++
+		}
+	}
+	var ints []uint32
+	if numInts > 0 {
+		ints = make([]uint32, numInts)
+	}
+	intIdx := 0
+	for idx := range from {
+		eventFrame := &from[idx]
+		fr := &frames[idx]
 		if eventFrame.AbsPath.IsSet() {
 			fr.AbsPath = eventFrame.AbsPath.Val
 		}
@@ -1237,8 +1412,9 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 			fr.Classname = eventFrame.Classname.Val
 		}
 		if eventFrame.ColumnNumber.IsSet() {
-			val := uint32(eventFrame.ColumnNumber.Val)
-			fr.Colno = &val
+			ints[intIdx] = uint32(eventFrame.ColumnNumber.Val)
+			fr.Colno = &ints[intIdx]
+			intIdx++
 		}
 		if eventFrame.ContextLine.IsSet() {
 			fr.ContextLine = eventFrame.ContextLine.Val
@@ -1250,23 +1426,21 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 			fr.Function = eventFrame.Function.Val
 		}
 		if eventFrame.LibraryFrame.IsSet() {
-			val := eventFrame.LibraryFrame.Val
-			fr.LibraryFrame = val
+			fr.LibraryFrame = eventFrame.LibraryFrame.Val
 		}
 		if eventFrame.LineNumber.IsSet() {
-			val := uint32(eventFrame.LineNumber.Val)
-			fr.Lineno = &val
+			ints[intIdx] = uint32(eventFrame.LineNumber.Val)
+			fr.Lineno = &ints[intIdx]
+			intIdx++
 		}
 		if eventFrame.Module.IsSet() {
 			fr.Module = eventFrame.Module.Val
 		}
 		if len(eventFrame.PostContext) > 0 {
-			fr.PostContext = make([]string, len(eventFrame.PostContext))
-			copy(fr.PostContext, eventFrame.PostContext)
+			fr.PostContext = eventFrame.PostContext
 		}
 		if len(eventFrame.PreContext) > 0 {
-			fr.PreContext = make([]string, len(eventFrame.PreContext))
-			copy(fr.PreContext, eventFrame.PreContext)
+			fr.PreContext = eventFrame.PreContext
 		}
 		if len(eventFrame.Vars) > 0 {
 			fr.Vars = modeldecoderutil.ToKv(eventFrame.Vars)
@@ -1275,9 +1449,17 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 	}
 }
 
+type txnEventAlloc struct {
+	transaction modelpb.Transaction
+	event       modelpb.Event
+	span        modelpb.Span
+	trace       modelpb.Trace
+}
+
 func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
-	out := modelpb.Transaction{}
-	event.Transaction = &out
+	alloc := new(txnEventAlloc)
+	out := &alloc.transaction
+	event.Transaction = out
 
 	// overwrite metadata with event specific information
 	mapToServiceModel(from.Context.Service, &event.Service)
@@ -1369,13 +1551,13 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 	}
 	if from.Duration.IsSet() {
 		if event.Event == nil {
-			event.Event = &modelpb.Event{}
+			event.Event = &alloc.event
 		}
 		event.Event.Duration = uint64(from.Duration.Val * float64(time.Millisecond))
 	}
 	if from.ID.IsSet() {
 		out.Id = from.ID.Val
-		event.Span = &modelpb.Span{}
+		event.Span = &alloc.span
 		event.Span.Id = from.ID.Val
 	}
 	if from.Marks.IsSet() {
@@ -1392,7 +1574,7 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 		out.Name = from.Name.Val
 	}
 	if event.Event == nil {
-		event.Event = &modelpb.Event{}
+		event.Event = &alloc.event
 	}
 	if from.Outcome.IsSet() {
 		event.Event.Outcome = from.Outcome.Val
@@ -1449,7 +1631,7 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 		event.Timestamp = modelpb.FromTime(from.Timestamp.Val)
 	}
 	if from.TraceID.IsSet() {
-		event.Trace = &modelpb.Trace{}
+		event.Trace = &alloc.trace
 		event.Trace.Id = from.TraceID.Val
 	}
 	if from.Type.IsSet() {
@@ -1481,14 +1663,14 @@ func mapToTransactionModel(from *transaction, event *modelpb.APMEvent) {
 
 	if from.OTel.IsSet() {
 		if event.Span == nil {
-			event.Span = &modelpb.Span{}
+			event.Span = &alloc.span
 		}
 		mapOTelAttributesTransaction(from.OTel, event)
 	}
 
 	if len(from.Links) > 0 {
 		if event.Span == nil {
-			event.Span = &modelpb.Span{}
+			event.Span = &alloc.span
 		}
 		event.Span.Links = make([]*modelpb.SpanLink, len(from.Links))
 		mapSpanLinks(from.Links, event.Span.Links)
@@ -1811,14 +1993,42 @@ func mapSpanLinks(from []spanLink, out []*modelpb.SpanLink) {
 }
 
 func targetFromDestinationResource(res string) *modelpb.ServiceTarget {
-	target := modelpb.ServiceTarget{}
-	submatch := reForServiceTargetExpr.FindStringSubmatch(res)
-	switch len(submatch) {
-	case 3:
-		target.Type = submatch[1]
-		target.Name = submatch[2]
-	default:
-		target.Name = res
+	if typ, name, ok := parseServiceTargetResource(res); ok {
+		return &modelpb.ServiceTarget{Type: typ, Name: name}
 	}
-	return &target
+	return &modelpb.ServiceTarget{Name: res}
+}
+
+// parseServiceTargetResource matches `^([a-z0-9]+)(?:/(\w+))?$`, where \w is
+// Go regexp's ASCII word class [0-9A-Za-z_].
+func parseServiceTargetResource(res string) (typ, name string, ok bool) {
+	if len(res) == 0 {
+		return "", "", false
+	}
+	i := 0
+	for i < len(res) {
+		c := res[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			i++
+			continue
+		}
+		break
+	}
+	if i == 0 {
+		return "", "", false
+	}
+	if i == len(res) {
+		return res, "", true
+	}
+	if res[i] != '/' || i+1 == len(res) {
+		return "", "", false
+	}
+	for j := i + 1; j < len(res); j++ {
+		c := res[j]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' {
+			continue
+		}
+		return "", "", false
+	}
+	return res[:i], res[i+1:], true
 }

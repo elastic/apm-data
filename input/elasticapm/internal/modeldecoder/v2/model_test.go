@@ -559,3 +559,46 @@ func testValidation(t *testing.T, eventType string, testcases []testcase, keys .
 		})
 	}
 }
+
+func TestFastPatternAndServiceTargetParity(t *testing.T) {
+	reAlpha := regexp.MustCompile(patternAlphaNumericExt)
+	reNoAstQuote := regexp.MustCompile(patternNoAsteriskQuote)
+	reServiceTarget := regexp.MustCompile(`^([a-z0-9]+)(?:/(\w+))?$`)
+
+	samples := []string{
+		"",
+		"a",
+		"0",
+		"postgresql",
+		"postgresql/mydb",
+		"mysql/My_DB_123",
+		"redis/0",
+		"http/example.com:80",
+		"MySQL/db",
+		"mysql/",
+		"/db",
+		"mysql/a/b",
+		"mysql/db\n",
+		"service-name_1 2",
+		"service.name",
+		"system.cpu.total.norm.pct",
+		"k1*",
+		`k1"`,
+		"foo\nbar",
+		"émoji",
+		string([]byte{0xff, 'a'}),
+	}
+
+	for _, s := range samples {
+		assert.Equal(t, reAlpha.MatchString(s), matchpatternAlphaNumericExt(s), "alpha sample=%q", s)
+		assert.Equal(t, reNoAstQuote.MatchString(s), matchpatternNoAsteriskQuote(s), "noAstQuote sample=%q", s)
+
+		got := targetFromDestinationResource(s)
+		wantType, wantName := "", s
+		if m := reServiceTarget.FindStringSubmatch(s); len(m) == 3 {
+			wantType, wantName = m[1], m[2]
+		}
+		assert.Equal(t, wantType, got.Type, "target type sample=%q", s)
+		assert.Equal(t, wantName, got.Name, "target name sample=%q", s)
+	}
+}
