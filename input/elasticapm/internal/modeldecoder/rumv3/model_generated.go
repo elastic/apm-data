@@ -69,20 +69,23 @@ func (val *metadataRoot) processNestedSource() error {
 
 func (val *metadataRoot) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataRoot.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "m":
 			if err := val.Metadata.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataRoot.Metadata: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -92,12 +95,12 @@ func (val *metadataRoot) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadataRoot.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataRoot.")
 		}
 		if !more {
 			return nil
@@ -159,32 +162,35 @@ func (val *metadata) processNestedSource() error {
 
 func (val *metadata) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadata.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "l":
 			if err := s.ReadMapStringAny(&val.Labels); err != nil {
-				return err
+				return s.WrapError(err, decoder.InMap, "rumv3.metadata.Labels: ")
 			}
 		case "se":
 			if err := val.Service.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadata.Service: ")
 			}
 		case "u":
 			if err := val.User.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadata.User: ")
 			}
 		case "n":
 			if err := val.Network.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadata.Network: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -194,12 +200,12 @@ func (val *metadata) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadata.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadata.")
 		}
 		if !more {
 			return nil
@@ -274,44 +280,47 @@ func (val *metadataService) processNestedSource() error {
 
 func (val *metadataService) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataService.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "a":
 			if err := val.Agent.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Agent: ")
 			}
 		case "en":
 			if err := s.ReadNullableString(&val.Environment); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Environment: ")
 			}
 		case "fw":
 			if err := val.Framework.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Framework: ")
 			}
 		case "la":
 			if err := val.Language.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Language: ")
 			}
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Name: ")
 			}
 		case "ru":
 			if err := val.Runtime.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Runtime: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataService.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -321,12 +330,12 @@ func (val *metadataService) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadataService.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataService.")
 		}
 		if !more {
 			return nil
@@ -363,24 +372,27 @@ func (val *metadataServiceAgent) processNestedSource() error {
 
 func (val *metadataServiceAgent) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceAgent.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceAgent.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceAgent.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -390,12 +402,12 @@ func (val *metadataServiceAgent) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadataServiceAgent.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceAgent.")
 		}
 		if !more {
 			return nil
@@ -423,24 +435,27 @@ func (val *metadataServiceFramework) processNestedSource() error {
 
 func (val *metadataServiceFramework) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceFramework.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceFramework.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceFramework.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -450,12 +465,12 @@ func (val *metadataServiceFramework) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadataServiceFramework.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceFramework.")
 		}
 		if !more {
 			return nil
@@ -486,24 +501,27 @@ func (val *metadataServiceLanguage) processNestedSource() error {
 
 func (val *metadataServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceLanguage.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceLanguage.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceLanguage.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -513,12 +531,12 @@ func (val *metadataServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadataServiceLanguage.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceLanguage.")
 		}
 		if !more {
 			return nil
@@ -552,24 +570,27 @@ func (val *metadataServiceRuntime) processNestedSource() error {
 
 func (val *metadataServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceRuntime.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceRuntime.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metadataServiceRuntime.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -579,12 +600,12 @@ func (val *metadataServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metadataServiceRuntime.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metadataServiceRuntime.")
 		}
 		if !more {
 			return nil
@@ -629,32 +650,35 @@ func (val *user) processNestedSource() error {
 
 func (val *user) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.user.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "ud":
 			if err := s.ReadNullableString(&val.Domain); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.user.Domain: ")
 			}
 		case "id":
 			if err := s.ReadNullableInterface(&val.ID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InAny, "rumv3.user.ID: ")
 			}
 		case "em":
 			if err := s.ReadNullableString(&val.Email); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.user.Email: ")
 			}
 		case "un":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.user.Name: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -664,12 +688,12 @@ func (val *user) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.user.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.user.")
 		}
 		if !more {
 			return nil
@@ -699,20 +723,23 @@ func (val *network) processNestedSource() error {
 
 func (val *network) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.network.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "c":
 			if err := val.Connection.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.network.Connection: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -722,12 +749,12 @@ func (val *network) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.network.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.network.")
 		}
 		if !more {
 			return nil
@@ -752,20 +779,23 @@ func (val *networkConnection) processNestedSource() error {
 
 func (val *networkConnection) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.networkConnection.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.networkConnection.Type: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -775,12 +805,12 @@ func (val *networkConnection) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.networkConnection.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.networkConnection.")
 		}
 		if !more {
 			return nil
@@ -813,20 +843,23 @@ func (val *errorRoot) processNestedSource() error {
 
 func (val *errorRoot) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorRoot.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "e":
 			if err := val.Error.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorRoot.Error: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -836,12 +869,12 @@ func (val *errorRoot) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.errorRoot.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorRoot.")
 		}
 		if !more {
 			return nil
@@ -932,56 +965,59 @@ func (val *errorEvent) processNestedSource() error {
 
 func (val *errorEvent) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorEvent.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "timestamp":
 			if err := s.ReadNullableTimeMicrosUnix(&val.Timestamp); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.Timestamp: ")
 			}
 		case "log":
 			if err := val.Log.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.Log: ")
 			}
 		case "cl":
 			if err := s.ReadNullableString(&val.Culprit); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.Culprit: ")
 			}
 		case "id":
 			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.ID: ")
 			}
 		case "pid":
 			if err := s.ReadNullableString(&val.ParentID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.ParentID: ")
 			}
 		case "tid":
 			if err := s.ReadNullableString(&val.TraceID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.TraceID: ")
 			}
 		case "xid":
 			if err := s.ReadNullableString(&val.TransactionID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.TransactionID: ")
 			}
 		case "ex":
 			if err := val.Exception.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.Exception: ")
 			}
 		case "x":
 			if err := val.Transaction.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.Transaction: ")
 			}
 		case "c":
 			if err := val.Context.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorEvent.Context: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -991,12 +1027,12 @@ func (val *errorEvent) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.errorEvent.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorEvent.")
 		}
 		if !more {
 			return nil
@@ -1038,37 +1074,40 @@ func (val *errorLog) processNestedSource() error {
 
 func (val *errorLog) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorLog.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "lv":
 			if err := s.ReadNullableString(&val.Level); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorLog.Level: ")
 			}
 		case "ln":
 			if err := s.ReadNullableString(&val.LoggerName); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorLog.LoggerName: ")
 			}
 		case "mg":
 			if err := s.ReadNullableString(&val.Message); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorLog.Message: ")
 			}
 		case "pmg":
 			if err := s.ReadNullableString(&val.ParamMessage); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorLog.ParamMessage: ")
 			}
 		case "st":
 			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.errorLog.Stacktrace: []rumv3.stacktraceFrame: ")
 			}
 			if !elemMore {
 				val.Stacktrace = nil
@@ -1081,11 +1120,11 @@ func (val *errorLog) DecodeJSON(s *decoder.Scanner) error {
 				for elemMore {
 					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
 					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.errorLog.Stacktrace: []rumv3.stacktraceFrame: ")
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.errorLog.Stacktrace: []rumv3.stacktraceFrame: ")
 					}
 				}
 			}
@@ -1097,12 +1136,12 @@ func (val *errorLog) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.errorLog.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorLog.")
 		}
 		if !more {
 			return nil
@@ -1127,56 +1166,59 @@ func (val *stacktraceFrame) processNestedSource() error {
 
 func (val *stacktraceFrame) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.stacktraceFrame.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "ap":
 			if err := s.ReadNullableString(&val.AbsPath); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.AbsPath: ")
 			}
 		case "cn":
 			if err := s.ReadNullableString(&val.Classname); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.Classname: ")
 			}
 		case "cli":
 			if err := s.ReadNullableString(&val.ContextLine); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.ContextLine: ")
 			}
 		case "f":
 			if err := s.ReadNullableString(&val.Filename); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.Filename: ")
 			}
 		case "fn":
 			if err := s.ReadNullableString(&val.Function); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.Function: ")
 			}
 		case "mo":
 			if err := s.ReadNullableString(&val.Module); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.Module: ")
 			}
 		case "poc":
 			if err := s.ReadStringSlice(&val.PostContext); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.stacktraceFrame.PostContext: []string: ")
 			}
 		case "prc":
 			if err := s.ReadStringSlice(&val.PreContext); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.stacktraceFrame.PreContext: []string: ")
 			}
 		case "co":
 			if err := s.ReadNullableInt(&val.ColumnNumber); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.ColumnNumber: ")
 			}
 		case "li":
 			if err := s.ReadNullableInt(&val.LineNumber); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.stacktraceFrame.LineNumber: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1186,12 +1228,12 @@ func (val *stacktraceFrame) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.stacktraceFrame.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.stacktraceFrame.")
 		}
 		if !more {
 			return nil
@@ -1252,29 +1294,32 @@ func (val *errorException) processNestedSource() error {
 
 func (val *errorException) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorException.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "at":
 			if err := s.ReadMapStringAny(&val.Attributes); err != nil {
-				return err
+				return s.WrapError(err, decoder.InMap, "rumv3.errorException.Attributes: ")
 			}
 		case "cd":
 			if err := s.ReadNullableInterface(&val.Code); err != nil {
-				return err
+				return s.WrapError(err, decoder.InAny, "rumv3.errorException.Code: ")
 			}
 		case "ca":
 			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.errorException.Cause: []rumv3.errorException: ")
 			}
 			if !elemMore {
 				val.Cause = nil
@@ -1287,26 +1332,26 @@ func (val *errorException) DecodeJSON(s *decoder.Scanner) error {
 				for elemMore {
 					val.Cause = append(val.Cause, errorException{})
 					if err := val.Cause[len(val.Cause)-1].DecodeJSON(s); err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.errorException.Cause: []rumv3.errorException: ")
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.errorException.Cause: []rumv3.errorException: ")
 					}
 				}
 			}
 		case "mg":
 			if err := s.ReadNullableString(&val.Message); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorException.Message: ")
 			}
 		case "mo":
 			if err := s.ReadNullableString(&val.Module); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorException.Module: ")
 			}
 		case "st":
 			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.errorException.Stacktrace: []rumv3.stacktraceFrame: ")
 			}
 			if !elemMore {
 				val.Stacktrace = nil
@@ -1319,21 +1364,21 @@ func (val *errorException) DecodeJSON(s *decoder.Scanner) error {
 				for elemMore {
 					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
 					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.errorException.Stacktrace: []rumv3.stacktraceFrame: ")
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.errorException.Stacktrace: []rumv3.stacktraceFrame: ")
 					}
 				}
 			}
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorException.Type: ")
 			}
 		case "hd":
 			if err := s.ReadNullableBool(&val.Handled); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorException.Handled: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1343,12 +1388,12 @@ func (val *errorException) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.errorException.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorException.")
 		}
 		if !more {
 			return nil
@@ -1376,28 +1421,31 @@ func (val *errorTransactionRef) processNestedSource() error {
 
 func (val *errorTransactionRef) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorTransactionRef.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorTransactionRef.Name: ")
 			}
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorTransactionRef.Type: ")
 			}
 		case "sm":
 			if err := s.ReadNullableBool(&val.Sampled); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.errorTransactionRef.Sampled: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1407,12 +1455,12 @@ func (val *errorTransactionRef) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.errorTransactionRef.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.errorTransactionRef.")
 		}
 		if !more {
 			return nil
@@ -1487,44 +1535,47 @@ func (val *context) processNestedSource() error {
 
 func (val *context) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.context.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "cu":
 			if err := s.ReadMapStringAny(&val.Custom); err != nil {
-				return err
+				return s.WrapError(err, decoder.InMap, "rumv3.context.Custom: ")
 			}
 		case "g":
 			if err := s.ReadMapStringAny(&val.Tags); err != nil {
-				return err
+				return s.WrapError(err, decoder.InMap, "rumv3.context.Tags: ")
 			}
 		case "se":
 			if err := val.Service.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.context.Service: ")
 			}
 		case "u":
 			if err := val.User.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.context.User: ")
 			}
 		case "q":
 			if err := val.Request.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.context.Request: ")
 			}
 		case "p":
 			if err := val.Page.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.context.Page: ")
 			}
 		case "r":
 			if err := val.Response.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.context.Response: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1534,12 +1585,12 @@ func (val *context) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.context.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.context.")
 		}
 		if !more {
 			return nil
@@ -1605,44 +1656,47 @@ func (val *contextService) processNestedSource() error {
 
 func (val *contextService) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextService.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "a":
 			if err := val.Agent.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Agent: ")
 			}
 		case "en":
 			if err := s.ReadNullableString(&val.Environment); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Environment: ")
 			}
 		case "fw":
 			if err := val.Framework.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Framework: ")
 			}
 		case "la":
 			if err := val.Language.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Language: ")
 			}
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Name: ")
 			}
 		case "ru":
 			if err := val.Runtime.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Runtime: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextService.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1652,12 +1706,12 @@ func (val *contextService) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextService.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextService.")
 		}
 		if !more {
 			return nil
@@ -1685,24 +1739,27 @@ func (val *contextServiceAgent) processNestedSource() error {
 
 func (val *contextServiceAgent) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceAgent.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceAgent.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceAgent.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1712,12 +1769,12 @@ func (val *contextServiceAgent) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextServiceAgent.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceAgent.")
 		}
 		if !more {
 			return nil
@@ -1745,24 +1802,27 @@ func (val *contextServiceFramework) processNestedSource() error {
 
 func (val *contextServiceFramework) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceFramework.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceFramework.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceFramework.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1772,12 +1832,12 @@ func (val *contextServiceFramework) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextServiceFramework.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceFramework.")
 		}
 		if !more {
 			return nil
@@ -1805,24 +1865,27 @@ func (val *contextServiceLanguage) processNestedSource() error {
 
 func (val *contextServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceLanguage.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceLanguage.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceLanguage.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1832,12 +1895,12 @@ func (val *contextServiceLanguage) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextServiceLanguage.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceLanguage.")
 		}
 		if !more {
 			return nil
@@ -1865,24 +1928,27 @@ func (val *contextServiceRuntime) processNestedSource() error {
 
 func (val *contextServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceRuntime.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceRuntime.Name: ")
 			}
 		case "ve":
 			if err := s.ReadNullableString(&val.Version); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextServiceRuntime.Version: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1892,12 +1958,12 @@ func (val *contextServiceRuntime) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextServiceRuntime.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextServiceRuntime.")
 		}
 		if !more {
 			return nil
@@ -1928,32 +1994,35 @@ func (val *contextRequest) processNestedSource() error {
 
 func (val *contextRequest) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextRequest.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "en":
 			if err := s.ReadMapStringAny(&val.Env); err != nil {
-				return err
+				return s.WrapError(err, decoder.InMap, "rumv3.contextRequest.Env: ")
 			}
 		case "he":
 			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
-				return err
+				return s.WrapError(err, decoder.InAny, "rumv3.contextRequest.Headers: ")
 			}
 		case "hve":
 			if err := s.ReadNullableString(&val.HTTPVersion); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextRequest.HTTPVersion: ")
 			}
 		case "mt":
 			if err := s.ReadNullableString(&val.Method); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextRequest.Method: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -1963,12 +2032,12 @@ func (val *contextRequest) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextRequest.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextRequest.")
 		}
 		if !more {
 			return nil
@@ -1990,24 +2059,27 @@ func (val *contextPage) processNestedSource() error {
 
 func (val *contextPage) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextPage.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "rf":
 			if err := s.ReadNullableString(&val.Referer); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextPage.Referer: ")
 			}
 		case "url":
 			if err := s.ReadNullableString(&val.URL); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextPage.URL: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2017,12 +2089,12 @@ func (val *contextPage) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextPage.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextPage.")
 		}
 		if !more {
 			return nil
@@ -2044,36 +2116,39 @@ func (val *contextResponse) processNestedSource() error {
 
 func (val *contextResponse) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextResponse.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "he":
 			if err := s.ReadNullableHTTPHeader(&val.Headers); err != nil {
-				return err
+				return s.WrapError(err, decoder.InAny, "rumv3.contextResponse.Headers: ")
 			}
 		case "dbs":
 			if err := s.ReadNullableInt(&val.DecodedBodySize); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextResponse.DecodedBodySize: ")
 			}
 		case "ebs":
 			if err := s.ReadNullableInt(&val.EncodedBodySize); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextResponse.EncodedBodySize: ")
 			}
 		case "sc":
 			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextResponse.StatusCode: ")
 			}
 		case "ts":
 			if err := s.ReadNullableInt(&val.TransferSize); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.contextResponse.TransferSize: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2083,12 +2158,12 @@ func (val *contextResponse) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.contextResponse.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.contextResponse.")
 		}
 		if !more {
 			return nil
@@ -2121,20 +2196,23 @@ func (val *transactionRoot) processNestedSource() error {
 
 func (val *transactionRoot) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionRoot.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "x":
 			if err := val.Transaction.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionRoot.Transaction: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2144,12 +2222,12 @@ func (val *transactionRoot) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transactionRoot.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionRoot.")
 		}
 		if !more {
 			return nil
@@ -2275,33 +2353,36 @@ func (val *transaction) processNestedSource() error {
 
 func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InLargeStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InLargeStruct, "rumv3.transaction.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "k":
 			if err := val.Marks.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Marks: ")
 			}
 		case "tid":
 			if err := s.ReadNullableString(&val.TraceID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.TraceID: ")
 			}
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Type: ")
 			}
 		case "y":
 			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.transaction.Spans: []rumv3.span: ")
 			}
 			if !elemMore {
 				val.Spans = nil
@@ -2314,18 +2395,18 @@ func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 				for elemMore {
 					val.Spans = append(val.Spans, span{})
 					if err := val.Spans[len(val.Spans)-1].DecodeJSON(s); err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.transaction.Spans: []rumv3.span: ")
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.transaction.Spans: []rumv3.span: ")
 					}
 				}
 			}
 		case "me":
 			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.transaction.Metricsets: []rumv3.transactionMetricset: ")
 			}
 			if !elemMore {
 				val.Metricsets = nil
@@ -2338,61 +2419,61 @@ func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 				for elemMore {
 					val.Metricsets = append(val.Metricsets, transactionMetricset{})
 					if err := val.Metricsets[len(val.Metricsets)-1].DecodeJSON(s); err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.transaction.Metricsets: []rumv3.transactionMetricset: ")
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.transaction.Metricsets: []rumv3.transactionMetricset: ")
 					}
 				}
 			}
 		case "rt":
 			if err := s.ReadNullableString(&val.Result); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Result: ")
 			}
 		case "id":
 			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.ID: ")
 			}
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Name: ")
 			}
 		case "o":
 			if err := s.ReadNullableString(&val.Outcome); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Outcome: ")
 			}
 		case "pid":
 			if err := s.ReadNullableStringUncached(&val.ParentID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.ParentID: ")
 			}
 		case "ses":
 			if err := val.Session.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Session: ")
 			}
 		case "c":
 			if err := val.Context.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Context: ")
 			}
 		case "exp":
 			if err := val.UserExperience.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.UserExperience: ")
 			}
 		case "yc":
 			if err := val.SpanCount.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.SpanCount: ")
 			}
 		case "sr":
 			if err := s.ReadNullableFloat64(&val.SampleRate); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.SampleRate: ")
 			}
 		case "d":
 			if err := s.ReadNullableFloat64(&val.Duration); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Duration: ")
 			}
 		case "sm":
 			if err := s.ReadNullableBool(&val.Sampled); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transaction.Sampled: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2402,12 +2483,12 @@ func (val *transaction) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transaction.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InLargeStruct, "")
 		}
 		if !more {
 			return nil
@@ -2522,25 +2603,28 @@ func (val *span) processNestedSource() error {
 
 func (val *span) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InLargeStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InLargeStruct, "rumv3.span.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Name: ")
 			}
 		case "st":
 			elemMore, err := s.ReadArrayStart()
 			if err != nil {
-				return err
+				return s.WrapError(err, decoder.InSlice, "rumv3.span.Stacktrace: []rumv3.stacktraceFrame: ")
 			}
 			if !elemMore {
 				val.Stacktrace = nil
@@ -2553,57 +2637,57 @@ func (val *span) DecodeJSON(s *decoder.Scanner) error {
 				for elemMore {
 					val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
 					if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(s); err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.span.Stacktrace: []rumv3.stacktraceFrame: ")
 					}
 					elemMore, err = s.ReadArrayMore()
 					if err != nil {
-						return err
+						return s.WrapError(err, decoder.InSlice, "rumv3.span.Stacktrace: []rumv3.stacktraceFrame: ")
 					}
 				}
 			}
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Type: ")
 			}
 		case "su":
 			if err := s.ReadNullableString(&val.Subtype); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Subtype: ")
 			}
 		case "ac":
 			if err := s.ReadNullableString(&val.Action); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Action: ")
 			}
 		case "id":
 			if err := s.ReadNullableStringUncached(&val.ID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.ID: ")
 			}
 		case "o":
 			if err := s.ReadNullableString(&val.Outcome); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Outcome: ")
 			}
 		case "c":
 			if err := val.Context.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Context: ")
 			}
 		case "pi":
 			if err := s.ReadNullableInt(&val.ParentIndex); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.ParentIndex: ")
 			}
 		case "sr":
 			if err := s.ReadNullableFloat64(&val.SampleRate); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.SampleRate: ")
 			}
 		case "s":
 			if err := s.ReadNullableFloat64(&val.Start); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Start: ")
 			}
 		case "d":
 			if err := s.ReadNullableFloat64(&val.Duration); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Duration: ")
 			}
 		case "sy":
 			if err := s.ReadNullableBool(&val.Sync); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.span.Sync: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2613,12 +2697,12 @@ func (val *span) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.span.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InLargeStruct, "")
 		}
 		if !more {
 			return nil
@@ -2677,32 +2761,35 @@ func (val *spanContext) processNestedSource() error {
 
 func (val *spanContext) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContext.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "g":
 			if err := s.ReadMapStringAny(&val.Tags); err != nil {
-				return err
+				return s.WrapError(err, decoder.InMap, "rumv3.spanContext.Tags: ")
 			}
 		case "se":
 			if err := val.Service.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContext.Service: ")
 			}
 		case "dt":
 			if err := val.Destination.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContext.Destination: ")
 			}
 		case "h":
 			if err := val.HTTP.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContext.HTTP: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2712,12 +2799,12 @@ func (val *spanContext) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.spanContext.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContext.")
 		}
 		if !more {
 			return nil
@@ -2753,24 +2840,27 @@ func (val *spanContextService) processNestedSource() error {
 
 func (val *spanContextService) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextService.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "a":
 			if err := val.Agent.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextService.Agent: ")
 			}
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextService.Name: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2780,12 +2870,12 @@ func (val *spanContextService) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.spanContextService.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextService.")
 		}
 		if !more {
 			return nil
@@ -2818,28 +2908,31 @@ func (val *spanContextDestination) processNestedSource() error {
 
 func (val *spanContextDestination) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextDestination.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "se":
 			if err := val.Service.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextDestination.Service: ")
 			}
 		case "ad":
 			if err := s.ReadNullableString(&val.Address); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextDestination.Address: ")
 			}
 		case "po":
 			if err := s.ReadNullableInt(&val.Port); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextDestination.Port: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2849,12 +2942,12 @@ func (val *spanContextDestination) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.spanContextDestination.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextDestination.")
 		}
 		if !more {
 			return nil
@@ -2888,28 +2981,31 @@ func (val *spanContextDestinationService) processNestedSource() error {
 
 func (val *spanContextDestinationService) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextDestinationService.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "n":
 			if err := s.ReadNullableString(&val.Name); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextDestinationService.Name: ")
 			}
 		case "rc":
 			if err := s.ReadNullableString(&val.Resource); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextDestinationService.Resource: ")
 			}
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextDestinationService.Type: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2919,12 +3015,12 @@ func (val *spanContextDestinationService) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.spanContextDestinationService.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextDestinationService.")
 		}
 		if !more {
 			return nil
@@ -2957,32 +3053,35 @@ func (val *spanContextHTTP) processNestedSource() error {
 
 func (val *spanContextHTTP) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextHTTP.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "mt":
 			if err := s.ReadNullableString(&val.Method); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTP.Method: ")
 			}
 		case "url":
 			if err := s.ReadNullableString(&val.URL); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTP.URL: ")
 			}
 		case "r":
 			if err := val.Response.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTP.Response: ")
 			}
 		case "sc":
 			if err := s.ReadNullableInt(&val.StatusCode); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTP.StatusCode: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -2992,12 +3091,12 @@ func (val *spanContextHTTP) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.spanContextHTTP.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextHTTP.")
 		}
 		if !more {
 			return nil
@@ -3019,28 +3118,31 @@ func (val *spanContextHTTPResponse) processNestedSource() error {
 
 func (val *spanContextHTTPResponse) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextHTTPResponse.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "dbs":
 			if err := s.ReadNullableInt(&val.DecodedBodySize); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTPResponse.DecodedBodySize: ")
 			}
 		case "ebs":
 			if err := s.ReadNullableInt(&val.EncodedBodySize); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTPResponse.EncodedBodySize: ")
 			}
 		case "ts":
 			if err := s.ReadNullableInt(&val.TransferSize); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.spanContextHTTPResponse.TransferSize: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3050,12 +3152,12 @@ func (val *spanContextHTTPResponse) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.spanContextHTTPResponse.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.spanContextHTTPResponse.")
 		}
 		if !more {
 			return nil
@@ -3096,24 +3198,27 @@ func (val *transactionMetricset) processNestedSource() error {
 
 func (val *transactionMetricset) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionMetricset.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "y":
 			if err := val.Span.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionMetricset.Span: ")
 			}
 		case "sa":
 			if err := val.Samples.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionMetricset.Samples: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3123,12 +3228,12 @@ func (val *transactionMetricset) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transactionMetricset.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionMetricset.")
 		}
 		if !more {
 			return nil
@@ -3156,24 +3261,27 @@ func (val *metricsetSpanRef) processNestedSource() error {
 
 func (val *metricsetSpanRef) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metricsetSpanRef.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "su":
 			if err := s.ReadNullableString(&val.Subtype); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metricsetSpanRef.Subtype: ")
 			}
 		case "t":
 			if err := s.ReadNullableString(&val.Type); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metricsetSpanRef.Type: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3183,12 +3291,12 @@ func (val *metricsetSpanRef) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metricsetSpanRef.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metricsetSpanRef.")
 		}
 		if !more {
 			return nil
@@ -3226,24 +3334,27 @@ func (val *transactionMetricsetSamples) processNestedSource() error {
 
 func (val *transactionMetricsetSamples) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionMetricsetSamples.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "ysc":
 			if err := val.SpanSelfTimeCount.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionMetricsetSamples.SpanSelfTimeCount: ")
 			}
 		case "yss":
 			if err := val.SpanSelfTimeSum.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionMetricsetSamples.SpanSelfTimeSum: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3253,12 +3364,12 @@ func (val *transactionMetricsetSamples) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transactionMetricsetSamples.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionMetricsetSamples.")
 		}
 		if !more {
 			return nil
@@ -3283,20 +3394,23 @@ func (val *metricsetSampleValue) processNestedSource() error {
 
 func (val *metricsetSampleValue) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metricsetSampleValue.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "v":
 			if err := s.ReadNullableFloat64(&val.Value); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.metricsetSampleValue.Value: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3306,12 +3420,12 @@ func (val *metricsetSampleValue) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.metricsetSampleValue.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.metricsetSampleValue.")
 		}
 		if !more {
 			return nil
@@ -3339,24 +3453,27 @@ func (val *transactionSession) processNestedSource() error {
 
 func (val *transactionSession) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionSession.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "id":
 			if err := s.ReadNullableString(&val.ID); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionSession.ID: ")
 			}
 		case "seq":
 			if err := s.ReadNullableInt(&val.Sequence); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionSession.Sequence: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3366,12 +3483,12 @@ func (val *transactionSession) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transactionSession.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionSession.")
 		}
 		if !more {
 			return nil
@@ -3410,32 +3527,35 @@ func (val *transactionUserExperience) processNestedSource() error {
 
 func (val *transactionUserExperience) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionUserExperience.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "cls":
 			if err := s.ReadNullableFloat64(&val.CumulativeLayoutShift); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionUserExperience.CumulativeLayoutShift: ")
 			}
 		case "fid":
 			if err := s.ReadNullableFloat64(&val.FirstInputDelay); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionUserExperience.FirstInputDelay: ")
 			}
 		case "tbt":
 			if err := s.ReadNullableFloat64(&val.TotalBlockingTime); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionUserExperience.TotalBlockingTime: ")
 			}
 		case "lt":
 			if err := val.Longtask.DecodeJSON(s); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionUserExperience.Longtask: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3445,12 +3565,12 @@ func (val *transactionUserExperience) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transactionUserExperience.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionUserExperience.")
 		}
 		if !more {
 			return nil
@@ -3490,28 +3610,31 @@ func (val *longtaskMetrics) processNestedSource() error {
 
 func (val *longtaskMetrics) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.longtaskMetrics.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "count":
 			if err := s.ReadNullableInt(&val.Count); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.longtaskMetrics.Count: ")
 			}
 		case "max":
 			if err := s.ReadNullableFloat64(&val.Max); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.longtaskMetrics.Max: ")
 			}
 		case "sum":
 			if err := s.ReadNullableFloat64(&val.Sum); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.longtaskMetrics.Sum: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3521,12 +3644,12 @@ func (val *longtaskMetrics) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.longtaskMetrics.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.longtaskMetrics.")
 		}
 		if !more {
 			return nil
@@ -3551,24 +3674,27 @@ func (val *transactionSpanCount) processNestedSource() error {
 
 func (val *transactionSpanCount) DecodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InStruct, "")
+	}
+	if !more {
+		return nil
 	}
 	for {
 		key, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionSpanCount.")
 		}
 		folded := false
 	dispatch:
 		switch string(key) {
 		case "dd":
 			if err := s.ReadNullableInt(&val.Dropped); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionSpanCount.Dropped: ")
 			}
 		case "sd":
 			if err := s.ReadNullableInt(&val.Started); err != nil {
-				return err
+				return s.WrapError(err, decoder.InValue, "rumv3.transactionSpanCount.Started: ")
 			}
 		default:
 			var foldBuf [64]byte
@@ -3578,12 +3704,12 @@ func (val *transactionSpanCount) DecodeJSON(s *decoder.Scanner) error {
 				goto dispatch
 			}
 			if err := s.SkipValue(); err != nil {
-				return err
+				return s.WrapError(err, decoder.InSkipped, "rumv3.transactionSpanCount.")
 			}
 		}
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InStruct, "rumv3.transactionSpanCount.")
 		}
 		if !more {
 			return nil

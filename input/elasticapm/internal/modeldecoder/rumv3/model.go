@@ -559,8 +559,11 @@ func (m *transactionMarks) UnmarshalJSON(data []byte) error {
 
 func (m *transactionMarks) decodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InSkipped, "")
+	}
+	if !more {
+		return nil
 	}
 	if m.Events == nil {
 		m.Events = make(map[string]transactionMarkEvents, 2)
@@ -568,7 +571,7 @@ func (m *transactionMarks) decodeJSON(s *decoder.Scanner) error {
 	for {
 		rawKey, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InSkipped, "")
 		}
 		k, ok := markEventsLongNames[string(rawKey)]
 		if !ok {
@@ -581,7 +584,7 @@ func (m *transactionMarks) decodeJSON(s *decoder.Scanner) error {
 		m.Events[k] = ev
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InSkipped, "")
 		}
 		if !more {
 			return nil
@@ -611,8 +614,11 @@ func (m *transactionMarkEvents) UnmarshalJSON(data []byte) error {
 
 func (m *transactionMarkEvents) decodeJSON(s *decoder.Scanner) error {
 	more, err := s.ReadObjectStart()
-	if err != nil || !more {
-		return err
+	if err != nil {
+		return s.WrapError(err, decoder.InSkipped, "")
+	}
+	if !more {
+		return nil
 	}
 	if m.Measurements == nil {
 		m.Measurements = make(map[string]float64, 8)
@@ -620,7 +626,7 @@ func (m *transactionMarkEvents) decodeJSON(s *decoder.Scanner) error {
 	for {
 		rawKey, err := s.ReadKey()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InSkipped, "")
 		}
 		k, ok := markMeasurementsLongNames[string(rawKey)]
 		if !ok {
@@ -628,12 +634,12 @@ func (m *transactionMarkEvents) decodeJSON(s *decoder.Scanner) error {
 		}
 		v, err := s.ReadFloat64()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InSkipped, "")
 		}
 		m.Measurements[k] = v
 		more, err = s.ReadObjectMore()
 		if err != nil {
-			return err
+			return s.WrapError(err, decoder.InSkipped, "")
 		}
 		if !more {
 			return nil
