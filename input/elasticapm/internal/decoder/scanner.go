@@ -20,7 +20,6 @@ package decoder
 import (
 	"encoding/binary"
 	stdjson "encoding/json"
-	"errors"
 	"math"
 	"math/bits"
 	"net/http"
@@ -35,32 +34,13 @@ import (
 
 const maxNestingDepth = 10000
 
-// supportedTSFormats mirrors nullable.supportedTSFormats for RFC3339 timestamp parsing.
+// supportedTSFormats lists variations of RFC3339 for supporting
+// different formats for the timezone offset.
 var supportedTSFormats = [...]string{
 	"2006-01-02T15:04:05Z07:00",
 	"2006-01-02T15:04:05Z0700",
 	"2006-01-02T15:04:05Z07",
 }
-
-var (
-	errUnexpectedEOF     = errors.New("unexpected end of JSON input")
-	errExpectedObject    = errors.New("expected '{' or null")
-	errExpectedObjectSep = errors.New("expected ',' or '}'")
-	errExpectedArray     = errors.New("expected '[' or null")
-	errExpectedArraySep  = errors.New("expected ',' or ']'")
-	errExpectedColon     = errors.New("expected ':'")
-	errExpectedString    = errors.New("expected string")
-	errExpectedBool      = errors.New("expected boolean")
-	errExpectedNull      = errors.New("expected null")
-	errInvalidString     = errors.New("invalid JSON string")
-	errInvalidEscape     = errors.New("invalid escape sequence in JSON string")
-	errInvalidNumber     = errors.New("invalid JSON number")
-	errIntOverflow       = errors.New("integer overflow")
-	errInvalidValue      = errors.New("invalid JSON value")
-	errMaxDepthExceeded  = errors.New("exceeded max nesting depth")
-	errInvalidTimestamp  = errors.New("invalid timestamp")
-	errInvalidHTTPHeader = errors.New("invalid HTTPHeader")
-)
 
 const (
 	stringCacheSize = 256
@@ -204,7 +184,7 @@ func (s *Scanner) consumeNull() error {
 		s.pos += 4
 		return nil
 	}
-	return errExpectedNull
+	return s.failLiteral("null", errExpectedNull)
 }
 
 // ReadObjectStart consumes '{' or null. It returns (true, nil) if the object
@@ -213,16 +193,13 @@ func (s *Scanner) consumeNull() error {
 func (s *Scanner) ReadObjectStart() (bool, error) {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return false, errUnexpectedEOF
+		return false, errExpectedObject
 	}
 	switch s.data[s.pos] {
 	case '{':
 		s.pos++
 		s.skipSpace()
-		if s.pos >= len(s.data) {
-			return false, errUnexpectedEOF
-		}
-		if s.data[s.pos] == '}' {
+		if s.pos < len(s.data) && s.data[s.pos] == '}' {
 			s.pos++
 			return false, nil
 		}
@@ -238,7 +215,7 @@ func (s *Scanner) ReadObjectStart() (bool, error) {
 func (s *Scanner) ReadObjectMore() (bool, error) {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return false, errUnexpectedEOF
+		return false, errExpectedObjectSep
 	}
 	switch s.data[s.pos] {
 	case ',':
@@ -257,7 +234,7 @@ func (s *Scanner) ReadObjectMore() (bool, error) {
 func (s *Scanner) ReadArrayStart() (bool, error) {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return false, errUnexpectedEOF
+		return false, errExpectedArray
 	}
 	switch s.data[s.pos] {
 	case '[':
@@ -282,7 +259,7 @@ func (s *Scanner) ReadArrayStart() (bool, error) {
 func (s *Scanner) ReadArrayMore() (bool, error) {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return false, errUnexpectedEOF
+		return false, errExpectedArraySep
 	}
 	switch s.data[s.pos] {
 	case ',':
@@ -302,11 +279,17 @@ func (s *Scanner) ReadArrayMore() (bool, error) {
 func (s *Scanner) ReadKey() ([]byte, error) {
 	key, err := s.readStringBytes()
 	if err != nil {
+		switch err {
+		case errExpectedString:
+			err = errExpectedKey
+		case errUnterminatedString:
+			err = errUnterminatedKey
+		}
 		return nil, err
 	}
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return nil, errUnexpectedEOF
+		return nil, errExpectedColon
 	}
 	if s.data[s.pos] != ':' {
 		return nil, errExpectedColon
@@ -360,7 +343,7 @@ func (s *Scanner) readStringBytesNoSpace() ([]byte, error) {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return nil, errUnexpectedEOF
+		return nil, errExpectedString
 	}
 	if data[pos] != '"' {
 		return nil, errExpectedString
@@ -371,7 +354,7 @@ func (s *Scanner) readStringBytesNoSpace() ([]byte, error) {
 		pos++
 	}
 	if pos >= len(data) {
-		return nil, errUnexpectedEOF
+		return nil, s.fail(pos, errUnterminatedString)
 	}
 	c := data[pos]
 	if c == '"' {
@@ -382,7 +365,7 @@ func (s *Scanner) readStringBytesNoSpace() ([]byte, error) {
 		s.pos = start
 		return s.readEscapedStringBytes()
 	}
-	return nil, errInvalidString
+	return nil, s.fail(pos, errInvalidString)
 }
 
 // ReadString reads a JSON string and returns a safely copied Go string.
@@ -395,7 +378,7 @@ func (s *Scanner) readStringNoSpace() (string, error) {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return "", errUnexpectedEOF
+		return "", errExpectedString
 	}
 	if data[pos] != '"' {
 		return "", errExpectedString
@@ -417,7 +400,7 @@ func (s *Scanner) readStringNoSpace() (string, error) {
 		pos++
 	}
 	if pos >= len(data) {
-		return "", errUnexpectedEOF
+		return "", s.fail(pos, errUnterminatedString)
 	}
 	c := data[pos]
 	if c == '"' {
@@ -433,7 +416,7 @@ func (s *Scanner) readStringNoSpace() (string, error) {
 		}
 		return s.allocString(b), nil
 	}
-	return "", errInvalidString
+	return "", s.fail(pos, errInvalidString)
 }
 
 func (s *Scanner) readEscapedStringBytes() ([]byte, error) {
@@ -452,7 +435,7 @@ func (s *Scanner) readEscapedStringInto(dst []byte) ([]byte, error) {
 			return dst, nil
 		}
 		if c < 0x20 {
-			return nil, errInvalidString
+			return nil, s.fail(pos, errInvalidString)
 		}
 		if c != '\\' {
 			pos++
@@ -461,7 +444,7 @@ func (s *Scanner) readEscapedStringInto(dst []byte) ([]byte, error) {
 		dst = append(dst, data[segStart:pos]...)
 		pos++
 		if pos >= len(data) {
-			return nil, errUnexpectedEOF
+			return nil, s.fail(len(data), errUnterminatedString)
 		}
 		switch data[pos] {
 		case '"', '\\', '/':
@@ -484,11 +467,11 @@ func (s *Scanner) readEscapedStringInto(dst []byte) ([]byte, error) {
 			pos++
 		case 'u':
 			if pos+5 > len(data) {
-				return nil, errUnexpectedEOF
+				return nil, s.fail(len(data), errUnterminatedString)
 			}
 			r1, ok := parseHex4(data[pos+1 : pos+5])
 			if !ok {
-				return nil, errInvalidEscape
+				return nil, s.failHex4(pos + 1)
 			}
 			pos += 5
 			if utf16.IsSurrogate(r1) {
@@ -505,11 +488,23 @@ func (s *Scanner) readEscapedStringInto(dst []byte) ([]byte, error) {
 			}
 			dst = utf8.AppendRune(dst, r1)
 		default:
-			return nil, errInvalidEscape
+			return nil, s.fail(pos, errInvalidEscape)
 		}
 		segStart = pos
 	}
-	return nil, errUnexpectedEOF
+	return nil, s.fail(len(data), errUnterminatedString)
+}
+
+// failHex4 positions the Scanner at the first non-hexadecimal byte of the
+// four-byte unicode escape starting at pos.
+func (s *Scanner) failHex4(pos int) scanError {
+	for end := pos + 4; pos < end; pos++ {
+		c := s.data[pos]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			break
+		}
+	}
+	return s.fail(pos, errInvalidUnicodeEscape)
 }
 
 func parseHex4(b []byte) (rune, bool) {
@@ -542,21 +537,21 @@ func (s *Scanner) readBoolNoSpace() (bool, error) {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return false, errUnexpectedEOF
+		return false, errExpectedBool
 	}
 	if data[pos] == 't' {
 		if pos+4 <= len(data) && data[pos+1] == 'r' && data[pos+2] == 'u' && data[pos+3] == 'e' {
 			s.pos = pos + 4
 			return true, nil
 		}
-		return false, errExpectedBool
+		return false, s.failLiteral("true", errExpectedTrue)
 	}
 	if data[pos] == 'f' {
 		if pos+5 <= len(data) && data[pos+1] == 'a' && data[pos+2] == 'l' && data[pos+3] == 's' && data[pos+4] == 'e' {
 			s.pos = pos + 5
 			return false, nil
 		}
-		return false, errExpectedBool
+		return false, s.failLiteral("false", errExpectedFalse)
 	}
 	return false, errExpectedBool
 }
@@ -571,25 +566,25 @@ func (s *Scanner) readInt64NoSpace() (int64, error) {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return 0, errUnexpectedEOF
+		return 0, errExpectedInteger
 	}
 	neg := false
 	if data[pos] == '-' {
 		neg = true
 		pos++
 		if pos >= len(data) {
-			return 0, errInvalidNumber
+			return 0, s.fail(pos, errExpectedInteger)
 		}
 	}
 	c := data[pos]
 	if c < '0' || c > '9' {
-		return 0, errInvalidNumber
+		return 0, s.fail(pos, errExpectedInteger)
 	}
 	var u uint64
 	if c == '0' {
 		pos++
 		if pos < len(data) && data[pos] >= '0' && data[pos] <= '9' {
-			return 0, errInvalidNumber
+			return 0, s.fail(pos, errLeadingZero)
 		}
 	} else {
 		u = uint64(c - '0')
@@ -601,7 +596,7 @@ func (s *Scanner) readInt64NoSpace() (int64, error) {
 			}
 			d := uint64(c - '0')
 			if u > (math.MaxUint64-d)/10 {
-				return 0, errIntOverflow
+				return 0, s.fail(pos, errIntOverflow)
 			}
 			u = u*10 + d
 			pos++
@@ -610,7 +605,7 @@ func (s *Scanner) readInt64NoSpace() (int64, error) {
 	if pos < len(data) {
 		switch data[pos] {
 		case '.', 'e', 'E':
-			return 0, errInvalidNumber
+			return 0, s.fail(pos, errFloatAsInteger)
 		}
 	}
 	s.pos = pos
@@ -647,17 +642,17 @@ func (s *Scanner) ReadUint64() (uint64, error) {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return 0, errUnexpectedEOF
+		return 0, errExpectedInteger
 	}
 	c := data[pos]
 	if c < '0' || c > '9' {
-		return 0, errInvalidNumber
+		return 0, s.fail(pos, errExpectedInteger)
 	}
 	var u uint64
 	if c == '0' {
 		pos++
 		if pos < len(data) && data[pos] >= '0' && data[pos] <= '9' {
-			return 0, errInvalidNumber
+			return 0, s.fail(pos, errLeadingZero)
 		}
 	} else {
 		u = uint64(c - '0')
@@ -669,7 +664,7 @@ func (s *Scanner) ReadUint64() (uint64, error) {
 			}
 			d := uint64(c - '0')
 			if u > (math.MaxUint64-d)/10 {
-				return 0, errIntOverflow
+				return 0, s.fail(pos, errIntOverflow)
 			}
 			u = u*10 + d
 			pos++
@@ -678,7 +673,7 @@ func (s *Scanner) ReadUint64() (uint64, error) {
 	if pos < len(data) {
 		switch data[pos] {
 		case '.', 'e', 'E':
-			return 0, errInvalidNumber
+			return 0, s.fail(pos, errFloatAsInteger)
 		}
 	}
 	s.pos = pos
@@ -694,20 +689,20 @@ func (s *Scanner) scanNumberNoSpace() (int, int, error) {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return 0, 0, errUnexpectedEOF
+		return 0, 0, errExpectedNumber
 	}
 	start := pos
 	if data[pos] == '-' {
 		pos++
 		if pos >= len(data) {
-			return 0, 0, errInvalidNumber
+			return 0, 0, s.fail(pos, errExpectedNumber)
 		}
 	}
 	c := data[pos]
 	if c == '0' {
 		pos++
 		if pos < len(data) && data[pos] >= '0' && data[pos] <= '9' {
-			return 0, 0, errInvalidNumber
+			return 0, 0, s.fail(pos, errLeadingZero)
 		}
 	} else if c >= '1' && c <= '9' {
 		pos++
@@ -715,12 +710,12 @@ func (s *Scanner) scanNumberNoSpace() (int, int, error) {
 			pos++
 		}
 	} else {
-		return 0, 0, errInvalidNumber
+		return 0, 0, s.fail(pos, errExpectedNumber)
 	}
 	if pos < len(data) && data[pos] == '.' {
 		pos++
 		if pos >= len(data) || data[pos] < '0' || data[pos] > '9' {
-			return 0, 0, errInvalidNumber
+			return 0, 0, s.fail(pos, errMissingFraction)
 		}
 		pos++
 		for pos < len(data) && data[pos] >= '0' && data[pos] <= '9' {
@@ -733,7 +728,7 @@ func (s *Scanner) scanNumberNoSpace() (int, int, error) {
 			pos++
 		}
 		if pos >= len(data) || data[pos] < '0' || data[pos] > '9' {
-			return 0, 0, errInvalidNumber
+			return 0, 0, s.fail(pos, errInvalidNumber)
 		}
 		pos++
 		for pos < len(data) && data[pos] >= '0' && data[pos] <= '9' {
@@ -763,7 +758,7 @@ func (s *Scanner) readFloat64NoSpace() (float64, error) {
 func (s *Scanner) ReadNullableString(dst *nullable.String) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedString
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -782,7 +777,7 @@ func (s *Scanner) ReadNullableString(dst *nullable.String) error {
 func (s *Scanner) ReadNullableStringUncached(dst *nullable.String) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedString
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -803,7 +798,7 @@ func (s *Scanner) ReadNullableStringUncached(dst *nullable.String) error {
 func (s *Scanner) ReadNullableInt(dst *nullable.Int) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedInteger
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -823,7 +818,7 @@ func (s *Scanner) ReadNullableInt(dst *nullable.Int) error {
 func (s *Scanner) ReadNullableInt64(dst *nullable.Int64) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedInteger
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -840,7 +835,7 @@ func (s *Scanner) ReadNullableInt64(dst *nullable.Int64) error {
 func (s *Scanner) ReadNullableFloat64(dst *nullable.Float64) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedNumber
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -857,7 +852,7 @@ func (s *Scanner) ReadNullableFloat64(dst *nullable.Float64) error {
 func (s *Scanner) ReadNullableBool(dst *nullable.Bool) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedBool
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -874,7 +869,7 @@ func (s *Scanner) ReadNullableBool(dst *nullable.Bool) error {
 func (s *Scanner) ReadNullableInterface(dst *nullable.Interface) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errInvalidValue
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
@@ -891,7 +886,7 @@ func (s *Scanner) ReadNullableInterface(dst *nullable.Interface) error {
 func (s *Scanner) ReadNullableTimeMicrosUnix(dst *nullable.TimeMicrosUnix) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errTimestampType
 	}
 	c := s.data[s.pos]
 	switch {
@@ -923,9 +918,9 @@ func (s *Scanner) ReadNullableTimeMicrosUnix(dst *nullable.TimeMicrosUnix) error
 				return nil
 			}
 		}
-		return errInvalidTimestamp
+		return errTimestampFormat
 	default:
-		return errInvalidTimestamp
+		return errTimestampType
 	}
 }
 
@@ -933,18 +928,18 @@ func (s *Scanner) ReadNullableTimeMicrosUnix(dst *nullable.TimeMicrosUnix) error
 func (s *Scanner) ReadNullableHTTPHeader(dst *nullable.HTTPHeader) error {
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errHTTPHeaderType
 	}
 	if s.data[s.pos] == 'n' {
 		return s.consumeNull()
 	}
 	if s.data[s.pos] != '{' {
-		return errInvalidHTTPHeader
+		return errHTTPHeaderType
 	}
 	s.pos++
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errExpectedKey
 	}
 	if s.data[s.pos] == '}' {
 		s.pos++
@@ -959,7 +954,7 @@ func (s *Scanner) ReadNullableHTTPHeader(dst *nullable.HTTPHeader) error {
 		}
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errInvalidValue
 		}
 		switch s.data[s.pos] {
 		case '"':
@@ -972,13 +967,17 @@ func (s *Scanner) ReadNullableHTTPHeader(dst *nullable.HTTPHeader) error {
 			s.pos++
 			s.skipSpace()
 			if s.pos >= len(s.data) {
-				return errUnexpectedEOF
+				return errInvalidValue
 			}
 			if s.data[s.pos] == ']' {
 				s.pos++
 			} else {
 				for {
-					val, err := s.ReadString()
+					s.skipSpace()
+					if s.pos < len(s.data) && s.data[s.pos] != '"' {
+						return errHTTPHeaderSliceValueType
+					}
+					val, err := s.readStringNoSpace()
 					if err != nil {
 						return err
 					}
@@ -993,7 +992,7 @@ func (s *Scanner) ReadNullableHTTPHeader(dst *nullable.HTTPHeader) error {
 				}
 			}
 		default:
-			return errInvalidHTTPHeader
+			return errHTTPHeaderValueType
 		}
 		more, err := s.ReadObjectMore()
 		if err != nil {
@@ -1025,7 +1024,7 @@ func (s *Scanner) ReadStringSlice(dst *[]string) error {
 	for {
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errExpectedString
 		}
 		if s.data[s.pos] == 'n' {
 			if err := s.consumeNull(); err != nil {
@@ -1070,7 +1069,7 @@ func (s *Scanner) ReadStringSliceUncached(dst *[]string) error {
 	for {
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errExpectedString
 		}
 		if s.data[s.pos] == 'n' {
 			if err := s.consumeNull(); err != nil {
@@ -1113,7 +1112,7 @@ func (s *Scanner) ReadFloat64Slice(dst *[]float64) error {
 	for {
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errInvalidNumber
 		}
 		if s.data[s.pos] == 'n' {
 			if err := s.consumeNull(); err != nil {
@@ -1152,7 +1151,7 @@ func (s *Scanner) ReadUint64Slice(dst *[]uint64) error {
 	for {
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errExpectedInteger
 		}
 		if s.data[s.pos] == 'n' {
 			if err := s.consumeNull(); err != nil {
@@ -1197,7 +1196,7 @@ func (s *Scanner) ReadMapStringAny(dst *map[string]any) error {
 		}
 		val, err := s.readAny(1)
 		if err != nil {
-			return err
+			return s.WrapError(err, InAny, "")
 		}
 		m[key] = val
 		more, err = s.ReadObjectMore()
@@ -1222,7 +1221,7 @@ func (s *Scanner) readAny(depth int) (any, error) {
 	}
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return nil, errUnexpectedEOF
+		return nil, errInvalidValue
 	}
 	c := s.data[s.pos]
 	switch {
@@ -1232,7 +1231,7 @@ func (s *Scanner) readAny(depth int) (any, error) {
 		s.pos++
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return nil, errUnexpectedEOF
+			return nil, errExpectedKey
 		}
 		if s.data[s.pos] == '}' {
 			s.pos++
@@ -1261,7 +1260,7 @@ func (s *Scanner) readAny(depth int) (any, error) {
 		s.pos++
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return nil, errUnexpectedEOF
+			return nil, errInvalidValue
 		}
 		if s.data[s.pos] == ']' {
 			s.pos++
@@ -1318,7 +1317,7 @@ func (s *Scanner) skipValue(depth int) error {
 	}
 	s.skipSpace()
 	if s.pos >= len(s.data) {
-		return errUnexpectedEOF
+		return errInvalidValue
 	}
 	c := s.data[s.pos]
 	switch {
@@ -1328,7 +1327,7 @@ func (s *Scanner) skipValue(depth int) error {
 		s.pos++
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errExpectedKey
 		}
 		if s.data[s.pos] == '}' {
 			s.pos++
@@ -1340,7 +1339,7 @@ func (s *Scanner) skipValue(depth int) error {
 			}
 			s.skipSpace()
 			if s.pos >= len(s.data) {
-				return errUnexpectedEOF
+				return errExpectedColon
 			}
 			if s.data[s.pos] != ':' {
 				return errExpectedColon
@@ -1361,7 +1360,7 @@ func (s *Scanner) skipValue(depth int) error {
 		s.pos++
 		s.skipSpace()
 		if s.pos >= len(s.data) {
-			return errUnexpectedEOF
+			return errInvalidValue
 		}
 		if s.data[s.pos] == ']' {
 			s.pos++
@@ -1397,7 +1396,7 @@ func (s *Scanner) skipString() error {
 	data := s.data
 	pos := s.pos
 	if pos >= len(data) {
-		return errUnexpectedEOF
+		return errExpectedString
 	}
 	if data[pos] != '"' {
 		return errExpectedString
@@ -1408,7 +1407,7 @@ func (s *Scanner) skipString() error {
 			pos++
 		}
 		if pos >= len(data) {
-			return errUnexpectedEOF
+			return s.fail(pos, errUnterminatedString)
 		}
 		c := data[pos]
 		if c == '"' {
@@ -1416,27 +1415,27 @@ func (s *Scanner) skipString() error {
 			return nil
 		}
 		if c < 0x20 {
-			return errInvalidString
+			return s.fail(pos, errInvalidString)
 		}
 		// c == '\\'
 		pos++
 		if pos >= len(data) {
-			return errUnexpectedEOF
+			return s.fail(pos, errUnterminatedString)
 		}
 		switch data[pos] {
 		case '"', '\\', '/', 'b', 'f', 'n', 'r', 't':
 			pos++
 		case 'u':
 			if pos+5 > len(data) {
-				return errUnexpectedEOF
+				return s.fail(len(data), errUnterminatedString)
 			}
 			if _, ok := parseHex4(data[pos+1 : pos+5]); !ok {
-				return errInvalidEscape
+				return s.failHex4(pos + 1)
 			}
 			pos += 5
 		default:
-			return errInvalidEscape
+			return s.fail(pos, errInvalidEscape)
 		}
 	}
-	return errUnexpectedEOF
+	return s.fail(len(data), errUnterminatedString)
 }
