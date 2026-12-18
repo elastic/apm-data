@@ -106,6 +106,23 @@ func ruleMinMaxOperator(ruleName string) string {
 	}
 }
 
+// runeLengthViolationExpr returns a Go boolean expression that is true when the
+// rune count of expr violates ruleName(ruleVal), guarding utf8.RuneCountInString
+// with a cheap byte-length check (since len(s)/4 <= RuneCount(s) <= len(s)).
+func runeLengthViolationExpr(expr, ruleName, ruleVal string) string {
+	switch ruleName {
+	case tagMaxLength, tagMaxLengthVals:
+		return fmt.Sprintf("len(%s) > %s && utf8.RuneCountInString(%s) > %s", expr, ruleVal, expr, ruleVal)
+	case tagMinLength:
+		if ruleVal == "1" {
+			return fmt.Sprintf("len(%s) == 0", expr)
+		}
+		return fmt.Sprintf("(len(%s) < %s || (len(%s) < 4*%s && utf8.RuneCountInString(%s) < %s))", expr, ruleVal, expr, ruleVal, expr, ruleVal)
+	default:
+		return fmt.Sprintf("utf8.RuneCountInString(%s) %s %s", expr, ruleMinMaxOperator(ruleName), ruleVal)
+	}
+}
+
 //
 // common validation rules independend of type
 //

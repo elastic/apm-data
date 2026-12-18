@@ -56,22 +56,22 @@ func (dec *NDJSONStreamDecoder) Reset(r io.Reader) {
 // Decode decodes the next line into v.
 func (dec *NDJSONStreamDecoder) Decode(v interface{}) error {
 	var err error
-	if jd := dec.Start(); jd != nil {
-		err = decodeValue(jd, v)
+	if jd, strs := dec.Start(); jd != nil {
+		err = decodeValue(jd, strs, v)
 	}
 	return dec.Finish(err)
 }
 
 // Start implements Decoder, returning a jsontext.Decoder
 // for decoding the next line.
-func (dec *NDJSONStreamDecoder) Start() *jsontext.Decoder {
+func (dec *NDJSONStreamDecoder) Start() (*jsontext.Decoder, *StringCache) {
 	if dec.latestLineReader.Size() == 0 {
 		_, _ = dec.ReadAhead() // error checked below, and in Finish
 	}
 	if len(dec.latestLine) == 0 || (dec.latestError != nil && !dec.isEOF) {
-		return nil
+		return nil, nil
 	}
-	return dec.lineDecoder.reset(dec.latestLine)
+	return dec.lineDecoder.reset(dec.latestLine), &dec.lineDecoder.strings
 }
 
 // Finish implements Decoder. It returns a JSONDecodeError if err is

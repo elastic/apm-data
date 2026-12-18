@@ -31,13 +31,30 @@ import (
 )
 
 func newDecoder(input string) *jsontext.Decoder {
-	return decoder.NewJSONDecoder(strings.NewReader(input)).Start()
+	dec, _ := decoder.NewJSONDecoder(strings.NewReader(input)).Start()
+	return dec
 }
 
-func TestReadAny(t *testing.T) {
+// TestRead tests reading values with and without interning strings.
+func TestRead(t *testing.T) {
+	for name, cache := range map[string]*decoder.StringCache{
+		"NoStringCache": nil,
+		"StringCache":   new(decoder.StringCache),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Run("Any", func(t *testing.T) { testReadAny(t, cache) })
+			t.Run("Map", func(t *testing.T) { testReadMap(t, cache) })
+			t.Run("Float64Map", func(t *testing.T) { testReadFloat64Map(t, cache) })
+			t.Run("Slices", func(t *testing.T) { testReadSlices(t, cache) })
+			t.Run("Scalars", func(t *testing.T) { testReadScalars(t, cache) })
+		})
+	}
+}
+
+func testReadAny(t *testing.T, cache *decoder.StringCache) {
 	val, err := decoder.ReadAny(newDecoder(
 		`{"s":"a\"b","n":1.50,"i":-12,"t":true,"f":false,"null":null,"a":[1,"x",[],{}],"o":{"k":{}}}`,
-	))
+	), cache)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{
 		"s":    `a"b`,
@@ -51,49 +68,49 @@ func TestReadAny(t *testing.T) {
 	}, val)
 
 	for _, input := range []string{``, `{`, `{"a"}`, `{"a":}`, `[1,]`, `tru`, `"abc`, `[01]`} {
-		_, err := decoder.ReadAny(newDecoder(input))
+		_, err := decoder.ReadAny(newDecoder(input), cache)
 		assert.Error(t, err, input)
 	}
 }
 
-func TestReadMap(t *testing.T) {
+func testReadMap(t *testing.T, cache *decoder.StringCache) {
 	m := map[string]any{"old": "value"}
-	require.NoError(t, decoder.ReadMap(newDecoder(`{"a":1,"a":2}`), &m))
+	require.NoError(t, decoder.ReadMap(newDecoder(`{"a":1,"a":2}`), cache, &m))
 	assert.Equal(t, map[string]any{"old": "value", "a": json.Number("2")}, m)
 
-	require.NoError(t, decoder.ReadMap(newDecoder(`null`), &m))
+	require.NoError(t, decoder.ReadMap(newDecoder(`null`), cache, &m))
 	assert.Nil(t, m)
 
-	err := decoder.ReadMap(newDecoder(`[1]`), &m)
+	err := decoder.ReadMap(newDecoder(`[1]`), cache, &m)
 	assert.EqualError(t, err, `expected JSON object, but found array within ""`)
 }
 
-func TestReadFloat64Map(t *testing.T) {
+func testReadFloat64Map(t *testing.T, cache *decoder.StringCache) {
 	var m map[string]float64
-	require.NoError(t, decoder.ReadFloat64Map(newDecoder(`{"a":1.5,"b":null,"c":2}`), &m))
+	require.NoError(t, decoder.ReadFloat64Map(newDecoder(`{"a":1.5,"b":null,"c":2}`), cache, &m))
 	assert.Equal(t, map[string]float64{"a": 1.5, "b": 0, "c": 2}, m)
 
-	require.NoError(t, decoder.ReadFloat64Map(newDecoder(`null`), &m))
+	require.NoError(t, decoder.ReadFloat64Map(newDecoder(`null`), cache, &m))
 	assert.Nil(t, m)
 
 	assert.EqualError(t,
-		decoder.ReadFloat64Map(newDecoder(`{"a":"1.5"}`), &m),
+		decoder.ReadFloat64Map(newDecoder(`{"a":"1.5"}`), cache, &m),
 		`expected JSON number, but found string within "/a"`,
 	)
 }
 
-func TestReadSlices(t *testing.T) {
+func testReadSlices(t *testing.T, cache *decoder.StringCache) {
 	strs := []string{"old"}
-	require.NoError(t, decoder.ReadStringSlice(newDecoder(`["a",null,"b"]`), &strs))
+	require.NoError(t, decoder.ReadStringSlice(newDecoder(`["a",null,"b"]`), cache, &strs))
 	assert.Equal(t, []string{"a", "", "b"}, strs)
-	require.NoError(t, decoder.ReadStringSlice(newDecoder(`[]`), &strs))
+	require.NoError(t, decoder.ReadStringSlice(newDecoder(`[]`), cache, &strs))
 	assert.Equal(t, []string{}, strs)
-	require.NoError(t, decoder.ReadStringSlice(newDecoder(`null`), &strs))
+	require.NoError(t, decoder.ReadStringSlice(newDecoder(`null`), cache, &strs))
 	assert.Nil(t, strs)
-	require.NoError(t, decoder.ReadStringSlice(newDecoder(`[]`), &strs))
+	require.NoError(t, decoder.ReadStringSlice(newDecoder(`[]`), cache, &strs))
 	assert.Equal(t, []string{}, strs)
 	assert.EqualError(t,
-		decoder.ReadStringSlice(newDecoder(`["a",1]`), &strs),
+		decoder.ReadStringSlice(newDecoder(`["a",1]`), cache, &strs),
 		`expected JSON string, but found number within "/1"`,
 	)
 
@@ -110,7 +127,7 @@ func TestReadSlices(t *testing.T) {
 	}
 }
 
-func TestReadScalars(t *testing.T) {
+func testReadScalars(t *testing.T, cache *decoder.StringCache) {
 	i, err := decoder.ReadInt64(newDecoder(`-9223372036854775808`))
 	require.NoError(t, err)
 	assert.Equal(t, int64(-9223372036854775808), i)
@@ -137,10 +154,10 @@ func TestReadScalars(t *testing.T) {
 	_, err = decoder.ReadBool(newDecoder(`"true"`))
 	assert.EqualError(t, err, `expected JSON boolean, but found string within ""`)
 
-	s, err := decoder.ReadString(newDecoder(`"a\u00e9\n"`))
+	s, err := decoder.ReadString(newDecoder(`"a\u00e9\n"`), cache)
 	require.NoError(t, err)
 	assert.Equal(t, "a\u00e9\n", s)
-	_, err = decoder.ReadString(newDecoder(`{"a":1}`))
+	_, err = decoder.ReadString(newDecoder(`{"a":1}`), cache)
 	assert.EqualError(t, err, `expected JSON string, but found object within ""`)
 }
 
@@ -173,8 +190,8 @@ type decodable struct {
 	val string
 }
 
-func (d *decodable) DecodeJSON(dec *jsontext.Decoder) (err error) {
-	d.val, err = decoder.ReadString(dec)
+func (d *decodable) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) (err error) {
+	d.val, err = decoder.ReadString(dec, strs)
 	return err
 }
 
@@ -190,14 +207,16 @@ func TestDecodeJSONDecodable(t *testing.T) {
 	err := dec.Decode(&d)
 	assert.Equal(t, decoder.JSONDecodeError(`data read error: expected JSON string, but found number within ""`), err)
 
-	var jd *jsontext.Decoder
-	if jd = dec.Start(); assert.NotNil(t, jd) {
-		err = d.DecodeJSON(jd)
+	jd, cache := dec.Start()
+	assert.NotNil(t, cache)
+	if assert.NotNil(t, jd) {
+		err = d.DecodeJSON(jd, cache)
 	}
 	assert.Equal(t, io.EOF, dec.Finish(err))
 	assert.Equal(t, "c", d.val)
 	assert.True(t, dec.IsEOF())
 
-	assert.Nil(t, dec.Start())
+	jd, _ = dec.Start()
+	assert.Nil(t, jd)
 	assert.Equal(t, io.EOF, dec.Finish(nil))
 }

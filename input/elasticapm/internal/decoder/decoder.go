@@ -48,7 +48,7 @@ var unmarshalOptions = jsonv2.JoinOptions(
 			// Leave decoding into a non-empty interface to encoding/json.
 			return errors.ErrUnsupported
 		}
-		val, err := ReadAny(dec)
+		val, err := ReadAny(dec, nil)
 		if err != nil {
 			return err
 		}
@@ -63,8 +63,9 @@ type Decoder interface {
 	Decode(v any) error
 
 	// Start starts decoding the next JSON value, and returns a
-	// jsontext.Decoder positioned at that value. It returns nil if
-	// there is no value to decode.
+	// jsontext.Decoder positioned at that value, along with the
+	// StringCache to decode the value with, which may be nil.
+	// It returns a nil jsontext.Decoder if there is no value to decode.
 	//
 	// Finish must be called after Start, also if Start returned nil,
 	// with the error returned by decoding the value, if any.
@@ -72,14 +73,15 @@ type Decoder interface {
 	//
 	// Start and Finish allow a caller to decode into a value
 	// without it escaping to the heap.
-	Start() *jsontext.Decoder
+	Start() (*jsontext.Decoder, *StringCache)
 	Finish(err error) error
 }
 
 // JSONDecodable is implemented by types that can decode
-// themselves from the next JSON value of a jsontext.Decoder.
+// themselves from the next JSON value of a jsontext.Decoder,
+// interning strings in strs, which may be nil.
 type JSONDecodable interface {
-	DecodeJSON(dec *jsontext.Decoder) error
+	DecodeJSON(dec *jsontext.Decoder, strs *StringCache) error
 }
 
 // JSONDecoder decodes a stream of JSON values from an io.Reader.
@@ -95,18 +97,18 @@ func NewJSONDecoder(r io.Reader) JSONDecoder {
 
 // Decode decodes the next JSON value into v.
 func (d JSONDecoder) Decode(v any) error {
-	return decodeValue(d.dec, v)
+	return decodeValue(d.dec, nil, v)
 }
 
 // Start implements Decoder.
-func (d JSONDecoder) Start() *jsontext.Decoder { return d.dec }
+func (d JSONDecoder) Start() (*jsontext.Decoder, *StringCache) { return d.dec, nil }
 
 // Finish implements Decoder.
 func (d JSONDecoder) Finish(err error) error { return err }
 
-func decodeValue(dec *jsontext.Decoder, v any) error {
+func decodeValue(dec *jsontext.Decoder, strs *StringCache, v any) error {
 	if v, ok := v.(JSONDecodable); ok {
-		return v.DecodeJSON(dec)
+		return v.DecodeJSON(dec, strs)
 	}
 	return jsonv2.UnmarshalDecode(dec, v, unmarshalOptions)
 }
@@ -115,7 +117,9 @@ func decodeValue(dec *jsontext.Decoder, v any) error {
 // for decoding a JSON value from the start of a byte slice.
 type lineDecoder struct {
 	dec jsontext.Decoder
-	buf bytes.Buffer
+	// strings interns strings across the lines of a stream.
+	strings StringCache
+	buf     bytes.Buffer
 }
 
 // reset returns a jsontext.Decoder reading from line.
@@ -192,16 +196,28 @@ func ReadEnd(dec *jsontext.Decoder) error {
 	return err
 }
 
-// ReadString reads a JSON string.
-func ReadString(dec *jsontext.Decoder) (string, error) {
+// ReadString reads a JSON string, interning it in strs.
+func ReadString(dec *jsontext.Decoder, strs *StringCache) (string, error) {
+	s, kind, err := strs.ReadString(dec)
+	if err == nil && kind != '"' {
+		err = UnexpectedKind(dec, kind, "string")
+	}
+	return s, err
+}
+
+// ReadName reads the name of the next member of a JSON object,
+// interning it in strs. It returns false if there is none,
+// having read the end of the object unless an error is returned.
+func ReadName(dec *jsontext.Decoder, strs *StringCache) (string, bool, error) {
+	if strs != nil && dec.PeekKind() == '"' {
+		name, _, err := strs.ReadString(dec)
+		return name, err == nil, err
+	}
 	tok, err := dec.ReadToken()
-	if err != nil {
-		return "", err
+	if err != nil || tok.Kind() == '}' {
+		return "", false, err
 	}
-	if tok.Kind() != '"' {
-		return "", UnexpectedKind(dec, tok.Kind(), "string")
-	}
-	return tok.String(), nil
+	return tok.String(), true, nil
 }
 
 // ReadBool reads a JSON boolean.
@@ -279,17 +295,25 @@ func TokenFloat64(dec *jsontext.Decoder, tok jsontext.Token) (float64, error) {
 
 // ReadAny reads the next JSON value like encoding/json decodes into an
 // interface{}, except that numbers are decoded as json.Number.
-func ReadAny(dec *jsontext.Decoder) (any, error) {
+// Strings are interned in strs.
+func ReadAny(dec *jsontext.Decoder, strs *StringCache) (any, error) {
+	if strs != nil && dec.PeekKind() == '"' {
+		s, _, err := strs.ReadString(dec)
+		if err != nil {
+			return nil, err
+		}
+		return s, nil
+	}
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return nil, err
 	}
-	return TokenAny(dec, tok)
+	return TokenAny(dec, strs, tok)
 }
 
 // TokenAny returns the JSON value starting with tok, which is the token
 // most recently read from dec, decoding the value like ReadAny.
-func TokenAny(dec *jsontext.Decoder, tok jsontext.Token) (any, error) {
+func TokenAny(dec *jsontext.Decoder, strs *StringCache, tok jsontext.Token) (any, error) {
 	switch tok.Kind() {
 	case 'n':
 		return nil, nil
@@ -301,33 +325,27 @@ func TokenAny(dec *jsontext.Decoder, tok jsontext.Token) (any, error) {
 		return json.Number(tok.String()), nil
 	case '{':
 		m := make(map[string]any)
-		if err := readMapMembers(dec, m); err != nil {
+		if err := readMapMembers(dec, strs, m); err != nil {
 			return nil, err
 		}
 		return m, nil
 	case '[':
 		s := []any{}
-		for {
-			tok, err := dec.ReadToken()
-			if err != nil {
-				return nil, err
-			}
-			if tok.Kind() == ']' {
-				return s, nil
-			}
-			val, err := TokenAny(dec, tok)
+		for dec.PeekKind() != ']' {
+			val, err := ReadAny(dec, strs)
 			if err != nil {
 				return nil, err
 			}
 			s = append(s, val)
 		}
+		return s, ReadEnd(dec)
 	}
 	return nil, UnexpectedKind(dec, tok.Kind(), "value")
 }
 
-// ReadMap reads a JSON object or null into m,
-// with values decoded as by ReadAny.
-func ReadMap(dec *jsontext.Decoder, m *map[string]any) error {
+// ReadMap reads a JSON object or null into m, with values decoded
+// as by ReadAny. Names and strings are interned in strs.
+func ReadMap(dec *jsontext.Decoder, strs *StringCache, m *map[string]any) error {
 	if ok, err := ReadObjectStart(dec); !ok {
 		if err == nil {
 			*m = nil
@@ -337,22 +355,17 @@ func ReadMap(dec *jsontext.Decoder, m *map[string]any) error {
 	if *m == nil {
 		*m = make(map[string]any)
 	}
-	return readMapMembers(dec, *m)
+	return readMapMembers(dec, strs, *m)
 }
 
 // readMapMembers reads the members and the end of a JSON object into m.
-func readMapMembers(dec *jsontext.Decoder, m map[string]any) error {
+func readMapMembers(dec *jsontext.Decoder, strs *StringCache, m map[string]any) error {
 	for {
-		tok, err := dec.ReadToken()
-		if err != nil {
+		key, ok, err := ReadName(dec, strs)
+		if !ok {
 			return err
 		}
-		if tok.Kind() == '}' {
-			return nil
-		}
-		// A Token is invalidated by the next call to the decoder.
-		key := tok.String()
-		val, err := ReadAny(dec)
+		val, err := ReadAny(dec, strs)
 		if err != nil {
 			return err
 		}
@@ -360,9 +373,9 @@ func readMapMembers(dec *jsontext.Decoder, m map[string]any) error {
 	}
 }
 
-// ReadFloat64Map reads a JSON object or null into m.
+// ReadFloat64Map reads a JSON object or null into m, interning names in strs.
 // A null value is decoded as zero.
-func ReadFloat64Map(dec *jsontext.Decoder, m *map[string]float64) error {
+func ReadFloat64Map(dec *jsontext.Decoder, strs *StringCache, m *map[string]float64) error {
 	if ok, err := ReadObjectStart(dec); !ok {
 		if err == nil {
 			*m = nil
@@ -373,14 +386,10 @@ func ReadFloat64Map(dec *jsontext.Decoder, m *map[string]float64) error {
 		*m = make(map[string]float64)
 	}
 	for {
-		tok, err := dec.ReadToken()
-		if err != nil {
+		key, ok, err := ReadName(dec, strs)
+		if !ok {
 			return err
 		}
-		if tok.Kind() == '}' {
-			return nil
-		}
-		key := tok.String()
 		var val float64
 		if null, err := ReadNull(dec); err != nil {
 			return err
@@ -393,9 +402,9 @@ func ReadFloat64Map(dec *jsontext.Decoder, m *map[string]float64) error {
 	}
 }
 
-// ReadStringSlice reads a JSON array of strings, or null, into s.
-// A null element is decoded as the zero value.
-func ReadStringSlice(dec *jsontext.Decoder, s *[]string) error {
+// ReadStringSlice reads a JSON array of strings, or null, into s,
+// interning the strings in strs. A null element is decoded as the zero value.
+func ReadStringSlice(dec *jsontext.Decoder, strs *StringCache, s *[]string) error {
 	if ok, err := ReadArrayStart(dec); !ok {
 		if err == nil {
 			*s = nil
@@ -407,13 +416,12 @@ func ReadStringSlice(dec *jsontext.Decoder, s *[]string) error {
 		out = []string{}
 	}
 	for dec.PeekKind() != ']' {
-		var val string
-		if null, err := ReadNull(dec); err != nil {
+		val, kind, err := strs.ReadString(dec)
+		if err != nil {
 			return err
-		} else if !null {
-			if val, err = ReadString(dec); err != nil {
-				return err
-			}
+		}
+		if kind != '"' && kind != 'n' {
+			return UnexpectedKind(dec, kind, "string")
 		}
 		out = append(out, val)
 	}

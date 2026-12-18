@@ -36,8 +36,8 @@ import (
 func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 	var root metadataRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -55,8 +55,8 @@ func DecodeNestedMetadata(d decoder.Decoder, out *modelpb.APMEvent) error {
 func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root errorRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -77,8 +77,8 @@ func DecodeNestedError(d decoder.Decoder, input *modeldecoder.Input, batch *mode
 func DecodeNestedTransaction(d decoder.Decoder, input *modeldecoder.Input, batch *modelpb.Batch) error {
 	var root transactionRoot
 	var err error
-	if dec := d.Start(); dec != nil {
-		err = root.DecodeJSON(dec)
+	if dec, strs := d.Start(); dec != nil {
+		err = root.DecodeJSON(dec, strs)
 	}
 	if err = d.Finish(err); err != nil && err != io.EOF {
 		return modeldecoder.NewDecoderErr(err)
@@ -656,17 +656,32 @@ func mapToSpanModel(from *span, event *modelpb.APMEvent) {
 }
 
 func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame) {
-	for idx, eventFrame := range from {
-		fr := &modelpb.StacktraceFrame{}
+	// allocate the frames, and their line and column numbers, at once
+	frames := make([]modelpb.StacktraceFrame, len(from))
+	var numbers []uint32
+	for idx := range from {
+		eventFrame := &from[idx]
+		fr := &frames[idx]
 		if eventFrame.AbsPath.IsSet() {
 			fr.AbsPath = eventFrame.AbsPath.Val
 		}
 		if eventFrame.Classname.IsSet() {
 			fr.Classname = eventFrame.Classname.Val
 		}
-		if eventFrame.ColumnNumber.IsSet() {
-			val := uint32(eventFrame.ColumnNumber.Val)
-			fr.Colno = &val
+		if eventFrame.ColumnNumber.IsSet() || eventFrame.LineNumber.IsSet() {
+			if len(numbers) < 2 {
+				// column and line number of all the remaining frames
+				numbers = make([]uint32, 2*(len(from)-idx))
+			}
+			if eventFrame.ColumnNumber.IsSet() {
+				numbers[0] = uint32(eventFrame.ColumnNumber.Val)
+				fr.Colno = &numbers[0]
+			}
+			if eventFrame.LineNumber.IsSet() {
+				numbers[1] = uint32(eventFrame.LineNumber.Val)
+				fr.Lineno = &numbers[1]
+			}
+			numbers = numbers[2:]
 		}
 		if eventFrame.ContextLine.IsSet() {
 			fr.ContextLine = eventFrame.ContextLine.Val
@@ -677,20 +692,16 @@ func mapToStacktraceModel(from []stacktraceFrame, out []*modelpb.StacktraceFrame
 		if eventFrame.Function.IsSet() {
 			fr.Function = eventFrame.Function.Val
 		}
-		if eventFrame.LineNumber.IsSet() {
-			val := uint32(eventFrame.LineNumber.Val)
-			fr.Lineno = &val
-		}
 		if eventFrame.Module.IsSet() {
 			fr.Module = eventFrame.Module.Val
 		}
+		// The context slices are not referenced by anything else, once
+		// the decoded frames are cleared: there is no need for copying them.
 		if len(eventFrame.PostContext) > 0 {
-			fr.PostContext = make([]string, len(eventFrame.PostContext))
-			copy(fr.PostContext, eventFrame.PostContext)
+			fr.PostContext = eventFrame.PostContext
 		}
 		if len(eventFrame.PreContext) > 0 {
-			fr.PreContext = make([]string, len(eventFrame.PreContext))
-			copy(fr.PreContext, eventFrame.PreContext)
+			fr.PreContext = eventFrame.PreContext
 		}
 		out[idx] = fr
 	}

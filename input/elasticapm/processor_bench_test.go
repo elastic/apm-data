@@ -29,7 +29,7 @@ import (
 )
 
 func BenchmarkHandleStream(b *testing.B) {
-	for _, name := range []string{"heavy", "spans", "transactions", "transactions_spans_rum"} {
+	for _, name := range []string{"heavy", "spans", "transactions", "errors", "metricsets", "transactions_spans_rum"} {
 		b.Run(name, func(b *testing.B) {
 			data, err := os.ReadFile(filepath.Join("internal", "modeldecoder", "v2", "testdata", name+".ndjson"))
 			if err != nil {

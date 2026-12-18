@@ -23,16 +23,24 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/elastic/apm-data/input/elasticapm/internal/decoder"
 )
 
-var (
-	patternAlphaNumericExtRegexp = regexp.MustCompile(patternAlphaNumericExt)
-)
+// matchpatternAlphaNumericExt returns true if s matches the pattern
+// patternAlphaNumericExt, which is ^[a-zA-Z0-9 _-]+$
+func matchpatternAlphaNumericExt(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return s != ""
+}
+
+var _ = patternAlphaNumericExt
 
 func (val *metadataRoot) IsSet() bool {
 	return val.Metadata.IsSet()
@@ -57,7 +65,7 @@ func (val *metadataRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -69,19 +77,19 @@ func (val *metadataRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "m":
-		return val.Metadata.DecodeJSON(dec)
+		return val.Metadata.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -95,7 +103,7 @@ func (val *metadata) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'l': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -138,7 +146,7 @@ func (val *metadata) processNestedSource() error {
 	return nil
 }
 
-func (val *metadata) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadata) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -150,25 +158,25 @@ func (val *metadata) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadata) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadata) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "l":
-		return decoder.ReadMap(dec, &val.Labels)
+		return decoder.ReadMap(dec, strs, &val.Labels)
 	case "se":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "u":
-		return val.User.DecodeJSON(dec)
+		return val.User.DecodeJSON(dec, strs)
 	case "n":
-		return val.Network.DecodeJSON(dec)
+		return val.Network.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -186,7 +194,7 @@ func (val *metadataService) validate() error {
 	if !val.Agent.IsSet() {
 		return fmt.Errorf("'a' required")
 	}
-	if val.Environment.IsSet() && utf8.RuneCountInString(val.Environment.Val) > 1024 {
+	if val.Environment.IsSet() && len(val.Environment.Val) > 1024 && utf8.RuneCountInString(val.Environment.Val) > 1024 {
 		return fmt.Errorf("'en': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Framework.IsSet() {
@@ -199,13 +207,13 @@ func (val *metadataService) validate() error {
 			return fmt.Errorf("la: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) < 1 {
+	if val.Name.IsSet() && len(val.Name.Val) == 0 {
 		return fmt.Errorf("'n': validation rule 'minLength(1)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'n': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	if !val.Name.IsSet() {
@@ -216,7 +224,7 @@ func (val *metadataService) validate() error {
 			return fmt.Errorf("ru: %w", err)
 		}
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -238,7 +246,7 @@ func (val *metadataService) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -250,31 +258,31 @@ func (val *metadataService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "a":
-		return val.Agent.DecodeJSON(dec)
+		return val.Agent.DecodeJSON(dec, strs)
 	case "en":
-		return val.Environment.UnmarshalJSONFrom(dec)
+		return val.Environment.DecodeJSON(dec, strs)
 	case "fw":
-		return val.Framework.DecodeJSON(dec)
+		return val.Framework.DecodeJSON(dec, strs)
 	case "la":
-		return val.Language.DecodeJSON(dec)
+		return val.Language.DecodeJSON(dec, strs)
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ru":
-		return val.Runtime.DecodeJSON(dec)
+		return val.Runtime.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -284,16 +292,16 @@ func (val *metadataServiceAgent) IsSet() bool {
 }
 
 func (val *metadataServiceAgent) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) < 1 {
+	if val.Name.IsSet() && len(val.Name.Val) == 0 {
 		return fmt.Errorf("'n': validation rule 'minLength(1)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'n' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Version.IsSet() {
@@ -306,7 +314,7 @@ func (val *metadataServiceAgent) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceAgent) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -318,21 +326,21 @@ func (val *metadataServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceAgent) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceAgent) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -342,10 +350,10 @@ func (val *metadataServiceFramework) IsSet() bool {
 }
 
 func (val *metadataServiceFramework) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -355,7 +363,7 @@ func (val *metadataServiceFramework) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceFramework) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -367,21 +375,21 @@ func (val *metadataServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceFramework) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceFramework) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -391,13 +399,13 @@ func (val *metadataServiceLanguage) IsSet() bool {
 }
 
 func (val *metadataServiceLanguage) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'n' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -407,7 +415,7 @@ func (val *metadataServiceLanguage) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceLanguage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -419,21 +427,21 @@ func (val *metadataServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceLanguage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceLanguage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -443,13 +451,13 @@ func (val *metadataServiceRuntime) IsSet() bool {
 }
 
 func (val *metadataServiceRuntime) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
 		return fmt.Errorf("'n' required")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Version.IsSet() {
@@ -462,7 +470,7 @@ func (val *metadataServiceRuntime) processNestedSource() error {
 	return nil
 }
 
-func (val *metadataServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metadataServiceRuntime) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -474,21 +482,21 @@ func (val *metadataServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metadataServiceRuntime) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metadataServiceRuntime) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -498,12 +506,12 @@ func (val *user) IsSet() bool {
 }
 
 func (val *user) validate() error {
-	if val.Domain.IsSet() && utf8.RuneCountInString(val.Domain.Val) > 1024 {
+	if val.Domain.IsSet() && len(val.Domain.Val) > 1024 && utf8.RuneCountInString(val.Domain.Val) > 1024 {
 		return fmt.Errorf("'ud': validation rule 'maxLength(1024)' violated")
 	}
 	switch t := val.ID.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 		}
 	case int:
@@ -515,10 +523,10 @@ func (val *user) validate() error {
 	default:
 		return fmt.Errorf("'id': validation rule 'inputTypes(string;int)' violated ")
 	}
-	if val.Email.IsSet() && utf8.RuneCountInString(val.Email.Val) > 1024 {
+	if val.Email.IsSet() && len(val.Email.Val) > 1024 && utf8.RuneCountInString(val.Email.Val) > 1024 {
 		return fmt.Errorf("'em': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'un': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -528,7 +536,7 @@ func (val *user) processNestedSource() error {
 	return nil
 }
 
-func (val *user) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *user) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -540,25 +548,25 @@ func (val *user) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *user) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *user) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "ud":
-		return val.Domain.UnmarshalJSONFrom(dec)
+		return val.Domain.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "em":
-		return val.Email.UnmarshalJSONFrom(dec)
+		return val.Email.DecodeJSON(dec, strs)
 	case "un":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -583,7 +591,7 @@ func (val *network) processNestedSource() error {
 	return nil
 }
 
-func (val *network) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *network) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -595,19 +603,19 @@ func (val *network) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *network) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *network) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "c":
-		return val.Connection.DecodeJSON(dec)
+		return val.Connection.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -617,7 +625,7 @@ func (val *networkConnection) IsSet() bool {
 }
 
 func (val *networkConnection) validate() error {
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -627,7 +635,7 @@ func (val *networkConnection) processNestedSource() error {
 	return nil
 }
 
-func (val *networkConnection) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *networkConnection) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -639,19 +647,19 @@ func (val *networkConnection) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *networkConnection) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *networkConnection) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -679,7 +687,7 @@ func (val *errorRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *errorRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -691,19 +699,19 @@ func (val *errorRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "e":
-		return val.Error.DecodeJSON(dec)
+		return val.Error.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -721,16 +729,16 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("log: %w", err)
 		}
 	}
-	if val.Culprit.IsSet() && utf8.RuneCountInString(val.Culprit.Val) > 1024 {
+	if val.Culprit.IsSet() && len(val.Culprit.Val) > 1024 && utf8.RuneCountInString(val.Culprit.Val) > 1024 {
 		return fmt.Errorf("'cl': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'pid': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ParentID.IsSet() {
@@ -741,7 +749,7 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("'pid' required when 'tid' is set")
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'tid': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
@@ -752,7 +760,7 @@ func (val *errorEvent) validate() error {
 			return fmt.Errorf("'tid' required when 'pid' is set")
 		}
 	}
-	if val.TransactionID.IsSet() && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
+	if val.TransactionID.IsSet() && len(val.TransactionID.Val) > 1024 && utf8.RuneCountInString(val.TransactionID.Val) > 1024 {
 		return fmt.Errorf("'xid': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Exception.IsSet() {
@@ -789,7 +797,7 @@ func (val *errorEvent) processNestedSource() error {
 	return nil
 }
 
-func (val *errorEvent) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorEvent) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -801,37 +809,37 @@ func (val *errorEvent) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorEvent) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorEvent) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "timestamp":
 		return val.Timestamp.UnmarshalJSONFrom(dec)
 	case "log":
-		return val.Log.DecodeJSON(dec)
+		return val.Log.DecodeJSON(dec, strs)
 	case "cl":
-		return val.Culprit.UnmarshalJSONFrom(dec)
+		return val.Culprit.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, nil)
 	case "pid":
-		return val.ParentID.UnmarshalJSONFrom(dec)
+		return val.ParentID.DecodeJSON(dec, strs)
 	case "tid":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	case "xid":
-		return val.TransactionID.UnmarshalJSONFrom(dec)
+		return val.TransactionID.DecodeJSON(dec, strs)
 	case "ex":
-		return val.Exception.DecodeJSON(dec)
+		return val.Exception.DecodeJSON(dec, strs)
 	case "x":
-		return val.Transaction.DecodeJSON(dec)
+		return val.Transaction.DecodeJSON(dec, strs)
 	case "c":
-		return val.Context.DecodeJSON(dec)
+		return val.Context.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -841,16 +849,16 @@ func (val *errorLog) IsSet() bool {
 }
 
 func (val *errorLog) validate() error {
-	if val.Level.IsSet() && utf8.RuneCountInString(val.Level.Val) > 1024 {
+	if val.Level.IsSet() && len(val.Level.Val) > 1024 && utf8.RuneCountInString(val.Level.Val) > 1024 {
 		return fmt.Errorf("'lv': validation rule 'maxLength(1024)' violated")
 	}
-	if val.LoggerName.IsSet() && utf8.RuneCountInString(val.LoggerName.Val) > 1024 {
+	if val.LoggerName.IsSet() && len(val.LoggerName.Val) > 1024 && utf8.RuneCountInString(val.LoggerName.Val) > 1024 {
 		return fmt.Errorf("'ln': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Message.IsSet() {
 		return fmt.Errorf("'mg' required")
 	}
-	if val.ParamMessage.IsSet() && utf8.RuneCountInString(val.ParamMessage.Val) > 1024 {
+	if val.ParamMessage.IsSet() && len(val.ParamMessage.Val) > 1024 && utf8.RuneCountInString(val.ParamMessage.Val) > 1024 {
 		return fmt.Errorf("'pmg': validation rule 'maxLength(1024)' violated")
 	}
 	for _, elem := range val.Stacktrace {
@@ -868,7 +876,7 @@ func (val *errorLog) processNestedSource() error {
 	return nil
 }
 
-func (val *errorLog) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorLog) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -880,22 +888,22 @@ func (val *errorLog) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorLog) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorLog) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "lv":
-		return val.Level.UnmarshalJSONFrom(dec)
+		return val.Level.DecodeJSON(dec, strs)
 	case "ln":
-		return val.LoggerName.UnmarshalJSONFrom(dec)
+		return val.LoggerName.DecodeJSON(dec, strs)
 	case "mg":
-		return val.Message.UnmarshalJSONFrom(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "pmg":
-		return val.ParamMessage.UnmarshalJSONFrom(dec)
+		return val.ParamMessage.DecodeJSON(dec, strs)
 	case "st":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -908,14 +916,14 @@ func (val *errorLog) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		}
 		for dec.PeekKind() != ']' {
 			val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
-			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec); err != nil {
+			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -935,7 +943,7 @@ func (val *stacktraceFrame) processNestedSource() error {
 	return nil
 }
 
-func (val *stacktraceFrame) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *stacktraceFrame) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -947,37 +955,37 @@ func (val *stacktraceFrame) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *stacktraceFrame) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *stacktraceFrame) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "ap":
-		return val.AbsPath.UnmarshalJSONFrom(dec)
+		return val.AbsPath.DecodeJSON(dec, strs)
 	case "cn":
-		return val.Classname.UnmarshalJSONFrom(dec)
+		return val.Classname.DecodeJSON(dec, strs)
 	case "cli":
-		return val.ContextLine.UnmarshalJSONFrom(dec)
+		return val.ContextLine.DecodeJSON(dec, strs)
 	case "f":
-		return val.Filename.UnmarshalJSONFrom(dec)
+		return val.Filename.DecodeJSON(dec, strs)
 	case "fn":
-		return val.Function.UnmarshalJSONFrom(dec)
+		return val.Function.DecodeJSON(dec, strs)
 	case "mo":
-		return val.Module.UnmarshalJSONFrom(dec)
+		return val.Module.DecodeJSON(dec, strs)
 	case "poc":
-		return decoder.ReadStringSlice(dec, &val.PostContext)
+		return decoder.ReadStringSlice(dec, strs, &val.PostContext)
 	case "prc":
-		return decoder.ReadStringSlice(dec, &val.PreContext)
+		return decoder.ReadStringSlice(dec, strs, &val.PreContext)
 	case "co":
 		return val.ColumnNumber.UnmarshalJSONFrom(dec)
 	case "li":
 		return val.LineNumber.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -992,7 +1000,7 @@ func (val *errorException) validate() error {
 	}
 	switch t := val.Code.Val.(type) {
 	case string:
-		if utf8.RuneCountInString(t) > 1024 {
+		if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 			return fmt.Errorf("'cd': validation rule 'maxLength(1024)' violated")
 		}
 	case int:
@@ -1012,7 +1020,7 @@ func (val *errorException) validate() error {
 			return fmt.Errorf("ca: %w", err)
 		}
 	}
-	if val.Module.IsSet() && utf8.RuneCountInString(val.Module.Val) > 1024 {
+	if val.Module.IsSet() && len(val.Module.Val) > 1024 && utf8.RuneCountInString(val.Module.Val) > 1024 {
 		return fmt.Errorf("'mo': validation rule 'maxLength(1024)' violated")
 	}
 	for _, elem := range val.Stacktrace {
@@ -1023,7 +1031,7 @@ func (val *errorException) validate() error {
 			return fmt.Errorf("st: %w", err)
 		}
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1033,7 +1041,7 @@ func (val *errorException) processNestedSource() error {
 	return nil
 }
 
-func (val *errorException) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorException) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1045,18 +1053,18 @@ func (val *errorException) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorException) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorException) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "at":
-		return decoder.ReadMap(dec, &val.Attributes)
+		return decoder.ReadMap(dec, strs, &val.Attributes)
 	case "cd":
-		return val.Code.UnmarshalJSONFrom(dec)
+		return val.Code.DecodeJSON(dec, strs)
 	case "ca":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -1069,15 +1077,15 @@ func (val *errorException) decodeJSONField(dec *jsontext.Decoder, name string) e
 		}
 		for dec.PeekKind() != ']' {
 			val.Cause = append(val.Cause, errorException{})
-			if err := val.Cause[len(val.Cause)-1].DecodeJSON(dec); err != nil {
+			if err := val.Cause[len(val.Cause)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "mg":
-		return val.Message.UnmarshalJSONFrom(dec)
+		return val.Message.DecodeJSON(dec, strs)
 	case "mo":
-		return val.Module.UnmarshalJSONFrom(dec)
+		return val.Module.DecodeJSON(dec, strs)
 	case "st":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -1090,18 +1098,18 @@ func (val *errorException) decodeJSONField(dec *jsontext.Decoder, name string) e
 		}
 		for dec.PeekKind() != ']' {
 			val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
-			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec); err != nil {
+			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "hd":
 		return val.Handled.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1111,10 +1119,10 @@ func (val *errorTransactionRef) IsSet() bool {
 }
 
 func (val *errorTransactionRef) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1124,7 +1132,7 @@ func (val *errorTransactionRef) processNestedSource() error {
 	return nil
 }
 
-func (val *errorTransactionRef) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *errorTransactionRef) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1136,23 +1144,23 @@ func (val *errorTransactionRef) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *errorTransactionRef) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *errorTransactionRef) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "sm":
 		return val.Sampled.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1166,7 +1174,7 @@ func (val *context) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'g': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -1222,7 +1230,7 @@ func (val *context) processNestedSource() error {
 	return nil
 }
 
-func (val *context) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *context) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1234,31 +1242,31 @@ func (val *context) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *context) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *context) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "cu":
-		return decoder.ReadMap(dec, &val.Custom)
+		return decoder.ReadMap(dec, strs, &val.Custom)
 	case "g":
-		return decoder.ReadMap(dec, &val.Tags)
+		return decoder.ReadMap(dec, strs, &val.Tags)
 	case "se":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "u":
-		return val.User.DecodeJSON(dec)
+		return val.User.DecodeJSON(dec, strs)
 	case "q":
-		return val.Request.DecodeJSON(dec)
+		return val.Request.DecodeJSON(dec, strs)
 	case "p":
-		return val.Page.DecodeJSON(dec)
+		return val.Page.DecodeJSON(dec, strs)
 	case "r":
-		return val.Response.DecodeJSON(dec)
+		return val.Response.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1273,7 +1281,7 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("a: %w", err)
 		}
 	}
-	if val.Environment.IsSet() && utf8.RuneCountInString(val.Environment.Val) > 1024 {
+	if val.Environment.IsSet() && len(val.Environment.Val) > 1024 && utf8.RuneCountInString(val.Environment.Val) > 1024 {
 		return fmt.Errorf("'en': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Framework.IsSet() {
@@ -1286,10 +1294,10 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("la: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'n': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	if val.Runtime.IsSet() {
@@ -1297,7 +1305,7 @@ func (val *contextService) validate() error {
 			return fmt.Errorf("ru: %w", err)
 		}
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1319,7 +1327,7 @@ func (val *contextService) processNestedSource() error {
 	return nil
 }
 
-func (val *contextService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1331,31 +1339,31 @@ func (val *contextService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "a":
-		return val.Agent.DecodeJSON(dec)
+		return val.Agent.DecodeJSON(dec, strs)
 	case "en":
-		return val.Environment.UnmarshalJSONFrom(dec)
+		return val.Environment.DecodeJSON(dec, strs)
 	case "fw":
-		return val.Framework.DecodeJSON(dec)
+		return val.Framework.DecodeJSON(dec, strs)
 	case "la":
-		return val.Language.DecodeJSON(dec)
+		return val.Language.DecodeJSON(dec, strs)
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ru":
-		return val.Runtime.DecodeJSON(dec)
+		return val.Runtime.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1365,10 +1373,10 @@ func (val *contextServiceAgent) IsSet() bool {
 }
 
 func (val *contextServiceAgent) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1378,7 +1386,7 @@ func (val *contextServiceAgent) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceAgent) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1390,21 +1398,21 @@ func (val *contextServiceAgent) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceAgent) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceAgent) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1414,10 +1422,10 @@ func (val *contextServiceFramework) IsSet() bool {
 }
 
 func (val *contextServiceFramework) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1427,7 +1435,7 @@ func (val *contextServiceFramework) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceFramework) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1439,21 +1447,21 @@ func (val *contextServiceFramework) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceFramework) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceFramework) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1463,10 +1471,10 @@ func (val *contextServiceLanguage) IsSet() bool {
 }
 
 func (val *contextServiceLanguage) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1476,7 +1484,7 @@ func (val *contextServiceLanguage) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceLanguage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1488,21 +1496,21 @@ func (val *contextServiceLanguage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceLanguage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceLanguage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1512,10 +1520,10 @@ func (val *contextServiceRuntime) IsSet() bool {
 }
 
 func (val *contextServiceRuntime) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Version.IsSet() && utf8.RuneCountInString(val.Version.Val) > 1024 {
+	if val.Version.IsSet() && len(val.Version.Val) > 1024 && utf8.RuneCountInString(val.Version.Val) > 1024 {
 		return fmt.Errorf("'ve': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -1525,7 +1533,7 @@ func (val *contextServiceRuntime) processNestedSource() error {
 	return nil
 }
 
-func (val *contextServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextServiceRuntime) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1537,21 +1545,21 @@ func (val *contextServiceRuntime) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextServiceRuntime) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextServiceRuntime) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "ve":
-		return val.Version.UnmarshalJSONFrom(dec)
+		return val.Version.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1561,10 +1569,10 @@ func (val *contextRequest) IsSet() bool {
 }
 
 func (val *contextRequest) validate() error {
-	if val.HTTPVersion.IsSet() && utf8.RuneCountInString(val.HTTPVersion.Val) > 1024 {
+	if val.HTTPVersion.IsSet() && len(val.HTTPVersion.Val) > 1024 && utf8.RuneCountInString(val.HTTPVersion.Val) > 1024 {
 		return fmt.Errorf("'hve': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Method.IsSet() && utf8.RuneCountInString(val.Method.Val) > 1024 {
+	if val.Method.IsSet() && len(val.Method.Val) > 1024 && utf8.RuneCountInString(val.Method.Val) > 1024 {
 		return fmt.Errorf("'mt': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Method.IsSet() {
@@ -1577,7 +1585,7 @@ func (val *contextRequest) processNestedSource() error {
 	return nil
 }
 
-func (val *contextRequest) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextRequest) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1589,25 +1597,25 @@ func (val *contextRequest) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextRequest) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextRequest) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "en":
-		return decoder.ReadMap(dec, &val.Env)
+		return decoder.ReadMap(dec, strs, &val.Env)
 	case "he":
-		return val.Headers.UnmarshalJSONFrom(dec)
+		return val.Headers.DecodeJSON(dec, strs)
 	case "hve":
-		return val.HTTPVersion.UnmarshalJSONFrom(dec)
+		return val.HTTPVersion.DecodeJSON(dec, strs)
 	case "mt":
-		return val.Method.UnmarshalJSONFrom(dec)
+		return val.Method.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1624,7 +1632,7 @@ func (val *contextPage) processNestedSource() error {
 	return nil
 }
 
-func (val *contextPage) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextPage) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1636,21 +1644,21 @@ func (val *contextPage) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextPage) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextPage) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "rf":
-		return val.Referer.UnmarshalJSONFrom(dec)
+		return val.Referer.DecodeJSON(dec, strs)
 	case "url":
-		return val.URL.UnmarshalJSONFrom(dec)
+		return val.URL.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1667,7 +1675,7 @@ func (val *contextResponse) processNestedSource() error {
 	return nil
 }
 
-func (val *contextResponse) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *contextResponse) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1679,16 +1687,16 @@ func (val *contextResponse) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *contextResponse) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *contextResponse) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "he":
-		return val.Headers.UnmarshalJSONFrom(dec)
+		return val.Headers.DecodeJSON(dec, strs)
 	case "dbs":
 		return val.DecodedBodySize.UnmarshalJSONFrom(dec)
 	case "ebs":
@@ -1699,7 +1707,7 @@ func (val *contextResponse) decodeJSONField(dec *jsontext.Decoder, name string) 
 		return val.TransferSize.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1727,7 +1735,7 @@ func (val *transactionRoot) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionRoot) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionRoot) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1739,19 +1747,19 @@ func (val *transactionRoot) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionRoot) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionRoot) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "x":
-		return val.Transaction.DecodeJSON(dec)
+		return val.Transaction.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1766,13 +1774,13 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("k: %w", err)
 		}
 	}
-	if val.TraceID.IsSet() && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
+	if val.TraceID.IsSet() && len(val.TraceID.Val) > 1024 && utf8.RuneCountInString(val.TraceID.Val) > 1024 {
 		return fmt.Errorf("'tid': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.TraceID.IsSet() {
 		return fmt.Errorf("'tid' required")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Type.IsSet() {
@@ -1794,16 +1802,16 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("me: %w", err)
 		}
 	}
-	if val.Result.IsSet() && utf8.RuneCountInString(val.Result.Val) > 1024 {
+	if val.Result.IsSet() && len(val.Result.Val) > 1024 && utf8.RuneCountInString(val.Result.Val) > 1024 {
 		return fmt.Errorf("'rt': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
 		return fmt.Errorf("'id' required")
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Outcome.Val != "" {
@@ -1818,7 +1826,7 @@ func (val *transaction) validate() error {
 			return fmt.Errorf("'o': validation rule 'enum(enumOutcome)' violated")
 		}
 	}
-	if val.ParentID.IsSet() && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
+	if val.ParentID.IsSet() && len(val.ParentID.Val) > 1024 && utf8.RuneCountInString(val.ParentID.Val) > 1024 {
 		return fmt.Errorf("'pid': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Session.IsSet() {
@@ -1872,7 +1880,7 @@ func (val *transaction) processNestedSource() error {
 	return nil
 }
 
-func (val *transaction) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transaction) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -1884,20 +1892,20 @@ func (val *transaction) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transaction) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "k":
-		return val.Marks.DecodeJSON(dec)
+		return val.Marks.DecodeJSON(dec, strs)
 	case "tid":
-		return val.TraceID.UnmarshalJSONFrom(dec)
+		return val.TraceID.DecodeJSON(dec, strs)
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "y":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -1910,7 +1918,7 @@ func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) erro
 		}
 		for dec.PeekKind() != ']' {
 			val.Spans = append(val.Spans, span{})
-			if err := val.Spans[len(val.Spans)-1].DecodeJSON(dec); err != nil {
+			if err := val.Spans[len(val.Spans)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
@@ -1927,29 +1935,29 @@ func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) erro
 		}
 		for dec.PeekKind() != ']' {
 			val.Metricsets = append(val.Metricsets, transactionMetricset{})
-			if err := val.Metricsets[len(val.Metricsets)-1].DecodeJSON(dec); err != nil {
+			if err := val.Metricsets[len(val.Metricsets)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "rt":
-		return val.Result.UnmarshalJSONFrom(dec)
+		return val.Result.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, nil)
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "o":
-		return val.Outcome.UnmarshalJSONFrom(dec)
+		return val.Outcome.DecodeJSON(dec, strs)
 	case "pid":
-		return val.ParentID.UnmarshalJSONFrom(dec)
+		return val.ParentID.DecodeJSON(dec, nil)
 	case "ses":
-		return val.Session.DecodeJSON(dec)
+		return val.Session.DecodeJSON(dec, strs)
 	case "c":
-		return val.Context.DecodeJSON(dec)
+		return val.Context.DecodeJSON(dec, strs)
 	case "exp":
-		return val.UserExperience.DecodeJSON(dec)
+		return val.UserExperience.DecodeJSON(dec, strs)
 	case "yc":
-		return val.SpanCount.DecodeJSON(dec)
+		return val.SpanCount.DecodeJSON(dec, strs)
 	case "sr":
 		return val.SampleRate.UnmarshalJSONFrom(dec)
 	case "d":
@@ -1958,7 +1966,7 @@ func (val *transaction) decodeJSONField(dec *jsontext.Decoder, name string) erro
 		return val.Sampled.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -1992,7 +2000,7 @@ func (val *span) IsSet() bool {
 }
 
 func (val *span) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Name.IsSet() {
@@ -2006,19 +2014,19 @@ func (val *span) validate() error {
 			return fmt.Errorf("st: %w", err)
 		}
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Type.IsSet() {
 		return fmt.Errorf("'t' required")
 	}
-	if val.Subtype.IsSet() && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
+	if val.Subtype.IsSet() && len(val.Subtype.Val) > 1024 && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
 		return fmt.Errorf("'su': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Action.IsSet() && utf8.RuneCountInString(val.Action.Val) > 1024 {
+	if val.Action.IsSet() && len(val.Action.Val) > 1024 && utf8.RuneCountInString(val.Action.Val) > 1024 {
 		return fmt.Errorf("'ac': validation rule 'maxLength(1024)' violated")
 	}
-	if val.ID.IsSet() && utf8.RuneCountInString(val.ID.Val) > 1024 {
+	if val.ID.IsSet() && len(val.ID.Val) > 1024 && utf8.RuneCountInString(val.ID.Val) > 1024 {
 		return fmt.Errorf("'id': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.ID.IsSet() {
@@ -2060,7 +2068,7 @@ func (val *span) processNestedSource() error {
 	return nil
 }
 
-func (val *span) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *span) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2072,16 +2080,16 @@ func (val *span) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *span) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "st":
 		if ok, err := decoder.ReadArrayStart(dec); !ok {
 			if err == nil {
@@ -2094,23 +2102,23 @@ func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		}
 		for dec.PeekKind() != ']' {
 			val.Stacktrace = append(val.Stacktrace, stacktraceFrame{})
-			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec); err != nil {
+			if err := val.Stacktrace[len(val.Stacktrace)-1].DecodeJSON(dec, strs); err != nil {
 				return err
 			}
 		}
 		return decoder.ReadEnd(dec)
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	case "su":
-		return val.Subtype.UnmarshalJSONFrom(dec)
+		return val.Subtype.DecodeJSON(dec, strs)
 	case "ac":
-		return val.Action.UnmarshalJSONFrom(dec)
+		return val.Action.DecodeJSON(dec, strs)
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, nil)
 	case "o":
-		return val.Outcome.UnmarshalJSONFrom(dec)
+		return val.Outcome.DecodeJSON(dec, strs)
 	case "c":
-		return val.Context.DecodeJSON(dec)
+		return val.Context.DecodeJSON(dec, strs)
 	case "pi":
 		return val.ParentIndex.UnmarshalJSONFrom(dec)
 	case "sr":
@@ -2123,7 +2131,7 @@ func (val *span) decodeJSONField(dec *jsontext.Decoder, name string) error {
 		return val.Sync.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2137,7 +2145,7 @@ func (val *spanContext) validate() error {
 		switch t := v.(type) {
 		case nil:
 		case string:
-			if utf8.RuneCountInString(t) > 1024 {
+			if len(t) > 1024 && utf8.RuneCountInString(t) > 1024 {
 				return fmt.Errorf("'g': validation rule 'maxLengthVals(1024)' violated")
 			}
 		case bool:
@@ -2177,7 +2185,7 @@ func (val *spanContext) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContext) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContext) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2189,25 +2197,25 @@ func (val *spanContext) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContext) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContext) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "g":
-		return decoder.ReadMap(dec, &val.Tags)
+		return decoder.ReadMap(dec, strs, &val.Tags)
 	case "se":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "dt":
-		return val.Destination.DecodeJSON(dec)
+		return val.Destination.DecodeJSON(dec, strs)
 	case "h":
-		return val.HTTP.DecodeJSON(dec)
+		return val.HTTP.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2222,10 +2230,10 @@ func (val *spanContextService) validate() error {
 			return fmt.Errorf("a: %w", err)
 		}
 	}
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Name.Val != "" && !patternAlphaNumericExtRegexp.MatchString(val.Name.Val) {
+	if val.Name.Val != "" && !matchpatternAlphaNumericExt(val.Name.Val) {
 		return fmt.Errorf("'n': validation rule 'pattern(patternAlphaNumericExt)' violated")
 	}
 	return nil
@@ -2238,7 +2246,7 @@ func (val *spanContextService) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2250,21 +2258,21 @@ func (val *spanContextService) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "a":
-		return val.Agent.DecodeJSON(dec)
+		return val.Agent.DecodeJSON(dec, strs)
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2279,7 +2287,7 @@ func (val *spanContextDestination) validate() error {
 			return fmt.Errorf("se: %w", err)
 		}
 	}
-	if val.Address.IsSet() && utf8.RuneCountInString(val.Address.Val) > 1024 {
+	if val.Address.IsSet() && len(val.Address.Val) > 1024 && utf8.RuneCountInString(val.Address.Val) > 1024 {
 		return fmt.Errorf("'ad': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2292,7 +2300,7 @@ func (val *spanContextDestination) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextDestination) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextDestination) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2304,23 +2312,23 @@ func (val *spanContextDestination) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextDestination) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextDestination) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "se":
-		return val.Service.DecodeJSON(dec)
+		return val.Service.DecodeJSON(dec, strs)
 	case "ad":
-		return val.Address.UnmarshalJSONFrom(dec)
+		return val.Address.DecodeJSON(dec, strs)
 	case "po":
 		return val.Port.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2330,16 +2338,16 @@ func (val *spanContextDestinationService) IsSet() bool {
 }
 
 func (val *spanContextDestinationService) validate() error {
-	if val.Name.IsSet() && utf8.RuneCountInString(val.Name.Val) > 1024 {
+	if val.Name.IsSet() && len(val.Name.Val) > 1024 && utf8.RuneCountInString(val.Name.Val) > 1024 {
 		return fmt.Errorf("'n': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Resource.IsSet() && utf8.RuneCountInString(val.Resource.Val) > 1024 {
+	if val.Resource.IsSet() && len(val.Resource.Val) > 1024 && utf8.RuneCountInString(val.Resource.Val) > 1024 {
 		return fmt.Errorf("'rc': validation rule 'maxLength(1024)' violated")
 	}
 	if !val.Resource.IsSet() {
 		return fmt.Errorf("'rc' required")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2349,7 +2357,7 @@ func (val *spanContextDestinationService) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextDestinationService) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextDestinationService) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2361,23 +2369,23 @@ func (val *spanContextDestinationService) DecodeJSON(dec *jsontext.Decoder) erro
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextDestinationService) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextDestinationService) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "n":
-		return val.Name.UnmarshalJSONFrom(dec)
+		return val.Name.DecodeJSON(dec, strs)
 	case "rc":
-		return val.Resource.UnmarshalJSONFrom(dec)
+		return val.Resource.DecodeJSON(dec, strs)
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2387,7 +2395,7 @@ func (val *spanContextHTTP) IsSet() bool {
 }
 
 func (val *spanContextHTTP) validate() error {
-	if val.Method.IsSet() && utf8.RuneCountInString(val.Method.Val) > 1024 {
+	if val.Method.IsSet() && len(val.Method.Val) > 1024 && utf8.RuneCountInString(val.Method.Val) > 1024 {
 		return fmt.Errorf("'mt': validation rule 'maxLength(1024)' violated")
 	}
 	if val.Response.IsSet() {
@@ -2405,7 +2413,7 @@ func (val *spanContextHTTP) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextHTTP) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextHTTP) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2417,25 +2425,25 @@ func (val *spanContextHTTP) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextHTTP) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextHTTP) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "mt":
-		return val.Method.UnmarshalJSONFrom(dec)
+		return val.Method.DecodeJSON(dec, strs)
 	case "url":
-		return val.URL.UnmarshalJSONFrom(dec)
+		return val.URL.DecodeJSON(dec, strs)
 	case "r":
-		return val.Response.DecodeJSON(dec)
+		return val.Response.DecodeJSON(dec, strs)
 	case "sc":
 		return val.StatusCode.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2452,7 +2460,7 @@ func (val *spanContextHTTPResponse) processNestedSource() error {
 	return nil
 }
 
-func (val *spanContextHTTPResponse) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *spanContextHTTPResponse) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2464,13 +2472,13 @@ func (val *spanContextHTTPResponse) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *spanContextHTTPResponse) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *spanContextHTTPResponse) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "dbs":
 		return val.DecodedBodySize.UnmarshalJSONFrom(dec)
@@ -2480,7 +2488,7 @@ func (val *spanContextHTTPResponse) decodeJSONField(dec *jsontext.Decoder, name 
 		return val.TransferSize.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2516,7 +2524,7 @@ func (val *transactionMetricset) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionMetricset) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionMetricset) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2528,21 +2536,21 @@ func (val *transactionMetricset) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionMetricset) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionMetricset) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "y":
-		return val.Span.DecodeJSON(dec)
+		return val.Span.DecodeJSON(dec, strs)
 	case "sa":
-		return val.Samples.DecodeJSON(dec)
+		return val.Samples.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2552,10 +2560,10 @@ func (val *metricsetSpanRef) IsSet() bool {
 }
 
 func (val *metricsetSpanRef) validate() error {
-	if val.Subtype.IsSet() && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
+	if val.Subtype.IsSet() && len(val.Subtype.Val) > 1024 && utf8.RuneCountInString(val.Subtype.Val) > 1024 {
 		return fmt.Errorf("'su': validation rule 'maxLength(1024)' violated")
 	}
-	if val.Type.IsSet() && utf8.RuneCountInString(val.Type.Val) > 1024 {
+	if val.Type.IsSet() && len(val.Type.Val) > 1024 && utf8.RuneCountInString(val.Type.Val) > 1024 {
 		return fmt.Errorf("'t': validation rule 'maxLength(1024)' violated")
 	}
 	return nil
@@ -2565,7 +2573,7 @@ func (val *metricsetSpanRef) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetSpanRef) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetSpanRef) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2577,21 +2585,21 @@ func (val *metricsetSpanRef) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetSpanRef) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetSpanRef) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "su":
-		return val.Subtype.UnmarshalJSONFrom(dec)
+		return val.Subtype.DecodeJSON(dec, strs)
 	case "t":
-		return val.Type.UnmarshalJSONFrom(dec)
+		return val.Type.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2624,7 +2632,7 @@ func (val *transactionMetricsetSamples) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionMetricsetSamples) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionMetricsetSamples) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2636,21 +2644,21 @@ func (val *transactionMetricsetSamples) DecodeJSON(dec *jsontext.Decoder) error 
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionMetricsetSamples) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionMetricsetSamples) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "ysc":
-		return val.SpanSelfTimeCount.DecodeJSON(dec)
+		return val.SpanSelfTimeCount.DecodeJSON(dec, strs)
 	case "yss":
-		return val.SpanSelfTimeSum.DecodeJSON(dec)
+		return val.SpanSelfTimeSum.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2670,7 +2678,7 @@ func (val *metricsetSampleValue) processNestedSource() error {
 	return nil
 }
 
-func (val *metricsetSampleValue) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *metricsetSampleValue) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2682,19 +2690,19 @@ func (val *metricsetSampleValue) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *metricsetSampleValue) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *metricsetSampleValue) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "v":
 		return val.Value.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2717,7 +2725,7 @@ func (val *transactionSession) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionSession) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionSession) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2729,21 +2737,21 @@ func (val *transactionSession) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionSession) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionSession) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "id":
-		return val.ID.UnmarshalJSONFrom(dec)
+		return val.ID.DecodeJSON(dec, strs)
 	case "seq":
 		return val.Sequence.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2777,7 +2785,7 @@ func (val *transactionUserExperience) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionUserExperience) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionUserExperience) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2789,13 +2797,13 @@ func (val *transactionUserExperience) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionUserExperience) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionUserExperience) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "cls":
 		return val.CumulativeLayoutShift.UnmarshalJSONFrom(dec)
@@ -2804,10 +2812,10 @@ func (val *transactionUserExperience) decodeJSONField(dec *jsontext.Decoder, nam
 	case "tbt":
 		return val.TotalBlockingTime.UnmarshalJSONFrom(dec)
 	case "lt":
-		return val.Longtask.DecodeJSON(dec)
+		return val.Longtask.DecodeJSON(dec, strs)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2842,7 +2850,7 @@ func (val *longtaskMetrics) processNestedSource() error {
 	return nil
 }
 
-func (val *longtaskMetrics) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *longtaskMetrics) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2854,13 +2862,13 @@ func (val *longtaskMetrics) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *longtaskMetrics) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *longtaskMetrics) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "count":
 		return val.Count.UnmarshalJSONFrom(dec)
@@ -2870,7 +2878,7 @@ func (val *longtaskMetrics) decodeJSONField(dec *jsontext.Decoder, name string) 
 		return val.Sum.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }
@@ -2890,7 +2898,7 @@ func (val *transactionSpanCount) processNestedSource() error {
 	return nil
 }
 
-func (val *transactionSpanCount) DecodeJSON(dec *jsontext.Decoder) error {
+func (val *transactionSpanCount) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	if ok, err := decoder.ReadObjectStart(dec); !ok {
 		return err
 	}
@@ -2902,13 +2910,13 @@ func (val *transactionSpanCount) DecodeJSON(dec *jsontext.Decoder) error {
 		if name.Kind() == '}' {
 			return nil
 		}
-		if err := val.decodeJSONField(dec, name.String()); err != nil {
+		if err := val.decodeJSONField(dec, strs, name.String()); err != nil {
 			return err
 		}
 	}
 }
 
-func (val *transactionSpanCount) decodeJSONField(dec *jsontext.Decoder, name string) error {
+func (val *transactionSpanCount) decodeJSONField(dec *jsontext.Decoder, strs *decoder.StringCache, name string) error {
 	switch name {
 	case "dd":
 		return val.Dropped.UnmarshalJSONFrom(dec)
@@ -2916,7 +2924,7 @@ func (val *transactionSpanCount) decodeJSONField(dec *jsontext.Decoder, name str
 		return val.Started.UnmarshalJSONFrom(dec)
 	}
 	if lower := strings.ToLower(name); lower != name {
-		return val.decodeJSONField(dec, lower)
+		return val.decodeJSONField(dec, strs, lower)
 	}
 	return dec.SkipValue()
 }

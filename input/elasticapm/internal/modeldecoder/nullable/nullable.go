@@ -39,18 +39,24 @@ var supportedTSFormats = []string{
 //
 // The method implements encoding/json/v2.UnmarshalerFrom.
 func (v *String) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	tok, err := dec.ReadToken()
+	return v.DecodeJSON(dec, nil)
+}
+
+// DecodeJSON decodes the next JSON value from dec, interning
+// the string in strs. A null value leaves v unset.
+func (v *String) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
+	s, kind, err := strs.ReadString(dec)
 	if err != nil {
 		return err
 	}
-	switch tok.Kind() {
+	switch kind {
 	case 'n':
 		return nil
 	case '"':
-		v.Set(tok.String())
+		v.Set(s)
 		return nil
 	}
-	return decoder.UnexpectedKind(dec, tok.Kind(), "string")
+	return decoder.UnexpectedKind(dec, kind, "string")
 }
 
 // UnmarshalJSONFrom decodes the next JSON value from dec.
@@ -118,12 +124,14 @@ func (v *Bool) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // UnmarshalJSONFrom decodes the next JSON value from dec.
 // A null value leaves v unset.
 func (v *Interface) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
-	tok, err := dec.ReadToken()
-	if err != nil || tok.Kind() == 'n' {
-		return err
-	}
-	val, err := decoder.TokenAny(dec, tok)
-	if err != nil {
+	return v.DecodeJSON(dec, nil)
+}
+
+// DecodeJSON decodes the next JSON value from dec, interning
+// strings in strs. A null value leaves v unset.
+func (v *Interface) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
+	val, err := decoder.ReadAny(dec, strs)
+	if err != nil || val == nil {
 		return err
 	}
 	v.Set(val)
@@ -167,6 +175,12 @@ func (v *TimeMicrosUnix) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // an object where each value is either a string or an array of strings.
 // A null value leaves v unset.
 func (v *HTTPHeader) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	return v.DecodeJSON(dec, nil)
+}
+
+// DecodeJSON decodes the next JSON value from dec like UnmarshalJSONFrom,
+// interning the names and values of headers in strs.
+func (v *HTTPHeader) DecodeJSON(dec *jsontext.Decoder, strs *decoder.StringCache) error {
 	tok, err := dec.ReadToken()
 	if err != nil {
 		return err
@@ -180,36 +194,43 @@ func (v *HTTPHeader) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	}
 	h := make(http.Header)
 	for {
-		tok, err := dec.ReadToken()
+		key, ok, err := decoder.ReadName(dec, strs)
 		if err != nil {
 			return err
 		}
-		if tok.Kind() == '}' {
+		if !ok {
 			break
 		}
-		// A Token is invalidated by the next call to the decoder.
-		key := tok.String()
-		if tok, err = dec.ReadToken(); err != nil {
-			return err
-		}
-		switch tok.Kind() {
+		switch dec.PeekKind() {
 		case '"':
-			h.Add(key, tok.String())
+			val, err := decoder.ReadString(dec, strs)
+			if err != nil {
+				return err
+			}
+			h.Add(key, val)
 		case '[':
-			for {
-				tok, err := dec.ReadToken()
+			if _, err := dec.ReadToken(); err != nil {
+				return err
+			}
+			for dec.PeekKind() == '"' {
+				val, err := decoder.ReadString(dec, strs)
 				if err != nil {
 					return err
 				}
-				if tok.Kind() == ']' {
-					break
-				}
-				if tok.Kind() != '"' {
-					return invalidHeaderValue(dec, tok, "invalid input for HTTPHeader slice value type")
-				}
-				h.Add(key, tok.String())
+				h.Add(key, val)
+			}
+			tok, err := dec.ReadToken()
+			if err != nil {
+				return err
+			}
+			if tok.Kind() != ']' {
+				return invalidHeaderValue(dec, tok, "invalid input for HTTPHeader slice value type")
 			}
 		default:
+			tok, err := dec.ReadToken()
+			if err != nil {
+				return err
+			}
 			return invalidHeaderValue(dec, tok, "invalid input for HTTPHeader value type")
 		}
 	}
@@ -220,7 +241,7 @@ func (v *HTTPHeader) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // invalidHeaderValue returns an error describing the type of the value
 // starting with tok, as the equivalent Go type when decoding into an interface{}.
 func invalidHeaderValue(dec *jsontext.Decoder, tok jsontext.Token, msg string) error {
-	val, err := decoder.TokenAny(dec, tok)
+	val, err := decoder.TokenAny(dec, nil, tok)
 	if err != nil {
 		return err
 	}

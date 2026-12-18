@@ -66,16 +66,17 @@ if val.%s.Val != ""{
 }
 
 func nstringRuleMinMax(w io.Writer, f structField, rule validationRule) {
+	expr := fmt.Sprintf("val.%s.Val", f.Name())
 	fmt.Fprintf(w, `
-if val.%s.IsSet() && utf8.RuneCountInString(val.%s.Val) %s %s{
+if val.%s.IsSet() && %s{
 	return fmt.Errorf("'%s': validation rule '%s(%s)' violated")
 }
-`[1:], f.Name(), f.Name(), ruleMinMaxOperator(rule.name), rule.value, jsonName(f), rule.name, rule.value)
+`[1:], f.Name(), runeLengthViolationExpr(expr, rule.name, rule.value), jsonName(f), rule.name, rule.value)
 }
 
 func nstringRulePattern(w io.Writer, f structField, rule validationRule) {
 	fmt.Fprintf(w, `
-if val.%s.Val != "" && !%sRegexp.MatchString(val.%s.Val){
+if val.%s.Val != "" && !match%s(val.%s.Val){
 	return fmt.Errorf("'%s': validation rule '%s(%s)' violated")
 }
 `[1:], f.Name(), rule.value, f.Name(), jsonName(f), rule.name, rule.value)
